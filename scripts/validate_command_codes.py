@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image
 
 
-REGIONS = ("cn", "jp")
+REGIONS = ("cn", "jp", "tw")
 
 
 def validate_command_codes(assets: Path, region: str) -> None:

@@ -5,6 +5,7 @@
   "description": "Loader for Atlas Academy nice servant data and assets",
   "type": "module",
   "scripts": {
+    "download:taiwan": "node --import tsx src/download-taiwan.ts",
     "start": "node --import tsx src/index.ts",
     "start:servants": "node --import tsx src/download-servants.ts",
     "start:ces": "node --import tsx src/download-ces.ts",

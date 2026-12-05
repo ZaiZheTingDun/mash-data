@@ -12,6 +12,8 @@ import { downloadFile, ensureDir, writeJsonAtomic } from "./fs-utils.js";
 import { ASSETS_ROOT, CATALOGS_DIR, COMMAND_CODE_ICONS_DIR } from "./paths.js";
 import type { Region } from "./types.js";
 
+type CommandCodeRegion = Region | "TW";
+
 type CommandCode = { id: number; collectionNo: number; name: string; face: string };
 const run = promisify(execFile);
 
@@ -19,7 +21,7 @@ function isPositiveInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
-function parseCommandCodes(index: unknown, region: Region): CommandCode[] {
+function parseCommandCodes(index: unknown, region: CommandCodeRegion): CommandCode[] {
   if (!Array.isArray(index) || !index.length) {
     throw new Error(`${region} command code list is missing or empty`);
   }
@@ -79,12 +81,13 @@ async function installSnapshot(stage: string, catalog: string, icons: string): P
 }
 
 export async function downloadCommandCodes(options: {
-  fetcher?: (region: Region) => Promise<unknown>;
+  regions?: readonly CommandCodeRegion[];
+  fetcher?: (region: CommandCodeRegion) => Promise<unknown>;
   downloader?: (url: string, path: string) => Promise<void>;
 } = {}): Promise<void> {
   const root = requireDataRoot();
   const failures: Error[] = [];
-  for (const region of ["CN", "JP"] as const) {
+  for (const region of options.regions ?? ["CN", "JP"] as const) {
     const server = region.toLowerCase();
     const icons = join(COMMAND_CODE_ICONS_DIR, server);
     const catalog = join(CATALOGS_DIR, `command-codes-${server}.json`);
@@ -119,5 +122,6 @@ export async function downloadCommandCodes(options: {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  downloadCommandCodes().catch(error => { console.error(error); process.exitCode = 1; });
+  const regions = process.argv.includes("--tw") ? ["TW"] as const : undefined;
+  downloadCommandCodes({ regions }).catch(error => { console.error(error); process.exitCode = 1; });
 }

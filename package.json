@@ -4,6 +4,7 @@
   "private": true,
   "description": "Atlas Academy data pipeline for Mash",
   "scripts": {
+    "atlas:download-taiwan": "npm --prefix mash-atlasacademy run download:taiwan --",
     "atlas:start": "npm --prefix mash-atlasacademy run start",
     "atlas:combine-variants": "npm --prefix mash-atlasacademy run combine:variants",
     "atlas:build-variants": "npm --prefix mash-atlasacademy run build:variants",
@@ -12,6 +13,7 @@
     "atlas:combine-ces": "npm --prefix mash-atlasacademy run combine:ces",
     "atlas:combine-events": "npm --prefix mash-atlasacademy run combine:events",
     "atlas:download-event-items": "npm --prefix mash-atlasacademy run download:event-items",
+    "atlas:download-taiwan-command-codes": "npm --prefix mash-atlasacademy run download:command-codes -- --tw",
     "atlas:download-command-codes": "npm --prefix mash-atlasacademy run download:command-codes",
     "verify:variants": "npm --prefix verification run test:servant-variants",
     "verification:generate": "npm --prefix verification run verify:all",
