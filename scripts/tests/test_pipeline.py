@@ -283,6 +283,72 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing referenced image: icons/items/10.png"):
             validate_assets(self.root)
 
+    def test_command_codes_are_validated_and_packaged_with_exact_patch_deletions(self):
+        assets = self.root / "assets"
+        # A pre-command-code snapshot is still valid.
+        validate_assets(self.root)
+        code = {"id": 8400010, "collectionNo": 1, "name": "纹章：人类"}
+        removed = {"id": 8400020, "collectionNo": 2, "name": "纹章：野兽"}
+        cn_json = "catalogs/command-codes-cn.json"
+        jp_json = "catalogs/command-codes-jp.json"
+        cn_png = "icons/command-codes/cn/8400010.png"
+        jp_png = "icons/command-codes/jp/8400010.png"
+        deleted = "icons/command-codes/cn/8400020.png"
+        write_json(assets / cn_json, [code, removed])
+        write_json(assets / jp_json, [{**code, "name": "人間の紋章"}])
+        for path, color in ((cn_png, (255, 0, 0, 64)), (jp_png, (0, 255, 0, 32)), (deleted, (0, 0, 255, 0))):
+            (assets / path).parent.mkdir(parents=True, exist_ok=True)
+            Image.new("RGBA", (2, 3), color).save(assets / path)
+
+        write_json(assets / cn_json, [code, code])
+        with self.assertRaisesRegex(ValueError, "unique and sorted"):
+            validate_assets(self.root)
+        write_json(assets / cn_json, [code])
+        with self.assertRaisesRegex(ValueError, "extra=.*8400020"):
+            validate_assets(self.root)
+        write_json(assets / cn_json, [code, removed])
+        cn_bytes = (assets / cn_png).read_bytes()
+        (assets / cn_png).write_bytes(b"corrupt")
+        with self.assertRaisesRegex(ValueError, "invalid command code icon"):
+            validate_assets(self.root)
+        (assets / cn_png).unlink()
+        with self.assertRaisesRegex(ValueError, "missing=.*8400010"):
+            validate_assets(self.root)
+        (assets / cn_png).write_bytes(cn_bytes)
+
+        self.release_base()
+        base = self.root / "dist/assets-release/base/v1"
+        with zipfile.ZipFile(base / "assets-json-v1.zip") as archive:
+            self.assertEqual(json.loads(archive.read(cn_json)), [code, removed])
+            self.assertIn(jp_json, archive.namelist())
+            self.assertNotIn(cn_png, archive.namelist())
+        with zipfile.ZipFile(base / "icon-images-v1.zip") as archive:
+            self.assertEqual(archive.read(cn_png), cn_bytes)
+            self.assertEqual(archive.read(jp_png), (assets / jp_png).read_bytes())
+            self.assertNotEqual(archive.read(cn_png), archive.read(jp_png))
+            self.assertIn(deleted, archive.namelist())
+            self.assertNotIn(cn_json, archive.namelist())
+        offline = BaseBuilder(self.root).build_offline_bundle()
+        with zipfile.ZipFile(offline.path) as archive:
+            self.assertTrue({cn_json, jp_json, cn_png, jp_png, deleted}.issubset(archive.namelist()))
+
+        write_json(assets / cn_json, [code])
+        (assets / deleted).unlink()
+        Image.new("RGBA", (2, 3), (0, 255, 0, 30)).save(assets / jp_png)
+        write_json(self.root / "state/release-deletions.json", {"version": 2, "files": [deleted]})
+        prepare(self.root, self.store, "patch")
+        with zipfile.ZipFile(self.root / "dist/assets-release/patches/v1-to-v2.zip") as archive:
+            self.assertEqual(set(archive.namelist()), {cn_json, jp_png, "deletes.json", "patch-manifest.json"})
+            self.assertEqual(json.loads(archive.read(cn_json)), [code])
+            self.assertEqual(archive.read(jp_png), (assets / jp_png).read_bytes())
+            self.assertEqual(json.loads(archive.read("deletes.json")), {"files": [deleted]})
+        counts = resource_counts([{"path": f"assets/{deleted}", "status": "D"},
+                                  {"path": f"assets/{jp_png}", "status": "M"},
+                                  {"path": f"assets/{cn_json}", "status": "M"}])
+        self.assertEqual(counts["指令纹章图标"], {"A": 0, "M": 1, "D": 1})
+        self.assertEqual(counts["指令纹章 JSON"], {"A": 0, "M": 1, "D": 0})
+        self.assertEqual(counts["技能图标"], {"A": 0, "M": 0, "D": 0})
+
     def test_base_and_patch_preserve_history_and_publish_latest_last(self):
         original = (self.root / "assets" / "manifest.json").read_bytes()
         self.release_base()

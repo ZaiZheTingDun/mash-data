@@ -18,12 +18,15 @@ RESOURCE_TYPES = (
     "概念礼装 JSON", "概念礼装原始 JSON", "概念礼装图片", "技能 JSON", "技能图标",
     "魔术礼装 JSON", "魔术礼装图片", "资源汇总", "客户端资源",
     "活动道具 JSON", "活动道具图标",
+    "指令纹章 JSON", "指令纹章图标",
     "Atlas 更新游标", "分析报告", "其他状态与配置",
 )
 
 
 def resource_type(value: str) -> str:
     path = PurePosixPath(value)
+    if value in {"assets/catalogs/command-codes-cn.json", "assets/catalogs/command-codes-jp.json"}:
+        return "指令纹章 JSON"
     if value.startswith("assets/catalogs/"):
         return "客户端资源"
     if path.name in {"servants_variants.json", "servants_variants_cn.json", "servant_variants.json", "servant_variants_cn.json"} and path.parts[0] == "assets":
@@ -46,6 +49,8 @@ def resource_type(value: str) -> str:
         return "活动道具 JSON"
     if value.startswith("assets/icons/items/"):
         return "活动道具图标"
+    if value.startswith("assets/icons/command-codes/"):
+        return "指令纹章图标"
     if value.startswith("assets/icons/"):
         return "技能图标"
     if value.startswith("assets/") and path.name not in {"version.json", "manifest.json"}:

@@ -39,7 +39,7 @@
 | Node.js 24 或更高版本 | 运行 TypeScript 工具 |
 | pnpm 12 | 安装根工作区与 verification 依赖 |
 | npm | 按独立锁文件安装 mash-atlasacademy 依赖 |
-| Python 3 | 构建资源包，仅使用标准库 |
+| Python 3 与 Pillow | 校验图像、构建资源包和运行管线测试 |
 | Bash、AWS CLI | 上传 R2；构建增量补丁也需要 AWS CLI |
 
 ### 安装与本地检查
@@ -49,6 +49,7 @@ git clone https://github.com/ZaiZheTingDun/mash-data.git
 cd mash-data
 pnpm install --frozen-lockfile
 npm --prefix mash-atlasacademy ci
+python3 -m pip install -r scripts/requirements-pipeline.txt
 ```
 
 两步依赖安装都需要执行：根工作区包含 `verification`，`mash-atlasacademy` 使用自己的 `package-lock.json`。
@@ -61,6 +62,7 @@ npm --prefix mash-atlasacademy run typecheck
 npm --prefix verification run typecheck
 npm --prefix mash-atlasacademy test
 npm run verify:catalogs
+python3 -m unittest discover -s scripts/tests -v
 ```
 
 `npm --prefix mash-atlasacademy run build` 可检查编译产物，输出位于该模块的 `dist/`。源码入口可直接运行，无需先编译。
@@ -86,7 +88,7 @@ $env:MASH_DATA_ROOT = 'C:\path\to\mash-data-private'
 ```text
 数据根目录/
 ├── assets/                  # Atlas 缓存、图片、汇总及发布版本配置
-│   └── catalogs/            # 六个客户端汇总 JSON，随 assets-json 打包
+│   └── catalogs/            # 客户端汇总 JSON，随 assets-json 打包
 ├── state/
 │   └── atlas-data-version.json
 ├── verification/
@@ -106,7 +108,7 @@ $env:MASH_DATA_ROOT = 'C:\path\to\mash-data-private'
 npm start
 ```
 
-完整流程依次执行：下载从者和礼装 → 下载技能切换依赖 → catalogs:generate 生成六份汇总并补齐活动道具图标 → 检查形态 → 基于最新汇总生成四类报告。
+完整流程依次下载从者和礼装、下载技能切换依赖、生成汇总并补齐活动道具图标、更新双服指令纹章，再检查形态和生成报告。
 
 | 命令 | 用途 |
 | --- | --- |
@@ -118,11 +120,14 @@ npm start
 | `npm run catalogs:generate` | 生成从者、JP/CN 形态、礼装、活动和道具六份汇总 |
 | `npm run atlas:combine-events` | 从本地 JP/CN 活动索引生成活动目录 |
 | `npm run atlas:download-event-items` | 刷新双服活动道具数据并补齐共用图标，见 [活动数据](docs/events.md) |
+| `npm run atlas:download-command-codes` | 更新双服指令纹章目录及原始 PNG |
 | `npm run assets:offline-base` | 构建供手动导入的离线资源包 |
 
-所有客户端汇总统一放在 `assets/catalogs/`，包内路径为 `catalogs/<文件名>`，文件包括 `servants.json`、`servants_variants.json`、`servants_variants_cn.json`、`craft_essences.json`、`events.json` 和 `event_items.json`。基础包、增量补丁、离线包及资源状态清单均包含这些文件。App 应从当前资源目录的 `catalogs/` 读取汇总，按需读取 `servants/`、`ces/` 等详情。
+所有客户端汇总统一放在 `assets/catalogs/`，包内路径为 `catalogs/<文件名>`，包括 `servants.json`、`servants_variants.json`、`servants_variants_cn.json`、`craft_essences.json`、`events.json`、`event_items.json` 和 `command-codes-{cn,jp}.json`。基础包、增量补丁、离线包及资源状态清单均包含这些文件。App 应从当前资源目录的 `catalogs/` 读取汇总，按需读取 `servants/`、`ces/` 等详情。
 
 `npm run catalogs:generate` 从现有从者详情、礼装 raw 和活动索引重建汇总，并刷新活动道具元数据；无需预先存在 `assets/catalogs/` 或汇总 JSON。道具元数据需要访问 Atlas Academy，已有非空图标会复用。完整流程 `npm start` 先更新源数据，再执行此命令；生成结果保持每条记录一行。
+
+指令纹章使用 Atlas 对应服务器的目录、名称和图片。图标按 Atlas 内部 ID 保存到 `assets/icons/command-codes/<cn|jp>/<id>.png`，精简目录仅保留 `id`、`collectionNo` 和 `name`。每服完成下载与校验后才替换该服目录和图标，成功替换时会移除上游已删除的图标。
 
 `data:atlas` 在全部汇总生成后读取 `assets/catalogs/` 生成报告。下载、汇总和检查可以单独执行，但需满足各步骤的输入要求。`verify:all` 是报告生成命令的别名，并不运行所有测试。
 

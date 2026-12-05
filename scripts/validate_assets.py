@@ -12,10 +12,13 @@ from PIL import Image
 
 from assets_release.asset_state import scan_asset_entries
 from assets_release.base_builder import BaseBuilder
+from validate_command_codes import REGIONS, validate_command_codes
 
 
 APPEND_ICONS = ("skill_00301.png", "skill_00601.png", "skill_00300.png", "skill_00303.png", "skill_00613.png")
 CATALOG_NAMES = ("servants.json", "servants_variants.json", "servants_variants_cn.json", "craft_essences.json", "events.json", "event_items.json")
+COMMAND_CODE_CATALOGS = {f"catalogs/command-codes-{region}.json" for region in REGIONS}
+COMMAND_CODE_ICON_DIRS = tuple(f"icons/command-codes/{region}/" for region in REGIONS)
 
 
 def validate_catalog(payload, name: str, assets: Path, require_image) -> None:
@@ -76,6 +79,8 @@ def validate_assets(root: Path) -> int:
         if not builder._find_files(spec):
             raise ValueError(f"no files found for required pack: {spec.name}")
     assets = root / "assets"
+    for region in REGIONS:
+        validate_command_codes(assets, region)
     entries = scan_asset_entries(root)
     for name in CATALOG_NAMES:
         if f"catalogs/{name}" not in entries:
@@ -91,6 +96,8 @@ def validate_assets(root: Path) -> int:
         path = assets / entry.path
         if path.is_symlink() or not path.resolve().is_relative_to(assets.resolve()):
             raise ValueError(f"asset must be a regular file inside assets: {entry.path}")
+        if entry.path in COMMAND_CODE_CATALOGS or entry.path.startswith(COMMAND_CODE_ICON_DIRS):
+            continue
         if path.suffix.lower() != ".json":
             with Image.open(path) as image:
                 image.verify()
