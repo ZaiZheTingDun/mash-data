@@ -2,7 +2,7 @@
 
 本仓库现有的 GitHub Actions 用于自动化维护和发布**官方 Mash 数据包**：先更新官方数据并提交到私有仓库，再基于已提交的数据自动校验、构建资源包，发布至官方 Cloudflare R2 存储，供 Mash 客户端获取。
 
-两条 workflow 在公开的 `mash-data` 仓库维护，由项目维护者从 `main` 手动触发，后续步骤自动执行。数据更新与数据包发布独立运行，更新成功不会自动触发正式发布。本文中的 private 指官方数据仓库，必须通过 `PRIVATE_DATA_REPOSITORY` 指定，分支默认使用 `main`；GitHub 权限、凭据和 R2 配置面向官方数据包的发布维护者。
+两条 workflow 在公开的 `mash-data` 仓库维护。数据更新每天北京时间 22:00（UTC 14:00）自动触发，维护者也可以从 `main` 手动触发。数据包发布由维护者从 `main` 独立手动触发。本文中的 private 指官方数据仓库，必须通过 `PRIVATE_DATA_REPOSITORY` 指定，分支默认使用 `main`。GitHub 权限、凭据和 R2 配置面向官方数据包的发布维护者。
 
 ## 官方数据包的维护流程
 

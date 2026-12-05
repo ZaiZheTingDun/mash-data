@@ -1,6 +1,9 @@
 name: Update private data
 
 on:
+  schedule:
+    # 22:00 Beijing time (UTC+8).
+    - cron: '0 14 * * *'
   workflow_dispatch:
 
 permissions:
