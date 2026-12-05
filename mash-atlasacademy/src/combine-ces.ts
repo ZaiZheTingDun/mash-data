@@ -13,6 +13,7 @@ export interface CombinedCraftEssence {
   name: string;
   name_cn: string | null;
   rarity: number;
+  cost?: number;
   flag: string | null;
   flags: string[];
   /** null means that region has no full response; [] means no evidence in its raw. */
@@ -83,7 +84,7 @@ export async function combineCraftEssences(options: CombineCraftEssencesOptions 
     craftEssences.push({
       id: ce.id, collectionNo: ce.collectionNo,
       name: ce.name, name_cn: cn?.name ?? null,
-      rarity: ce.rarity, flag: ce.flag ?? null, flags: ce.flags,
+      rarity: ce.rarity, cost: ce.cost, flag: ce.flag ?? null, flags: ce.flags,
       regions: { JP: jp ? craftEssenceSummary(jp) : null, CN: cn ? craftEssenceSummary(cn) : null },
     });
   }

@@ -62,6 +62,7 @@ test("compacts servant responses without losing cache consumers' fields", () => 
     id: 100,
     collectionNo: 1,
     name: "test",
+    cost: 0,
     traits: [{ id: 304, name: "alignmentEvil" }, { id: 203, name: "attributeStar" }],
     profile: {
       lore: { huge: "discard" },
@@ -117,6 +118,7 @@ test("compacts servant responses without losing cache consumers' fields", () => 
     extraPassive: [{ id: 600, functions: [{ funcId: 700, buffs: [{ id: 800 }] }] }],
     ascensionAdd: {
       overWriteTDName: { ascension: { "3": "renamed" }, ignored: "discard" },
+      overwriteCost: { ascension: {}, costume: { "3": 16 } },
     },
     script: { SkillRankUp: { "200": [201] }, ignored: true },
   });
@@ -125,6 +127,7 @@ test("compacts servant responses without losing cache consumers' fields", () => 
     id: 100,
     collectionNo: 1,
     name: "test",
+    cost: 0,
     traits: [{ id: 304, name: "alignmentEvil" }, { id: 203, name: "attributeStar" }],
     profile: { costume: { "10": { id: 3, battleCharaId: 10, name: "costume" } } },
     extraAssets: {
@@ -158,7 +161,10 @@ test("compacts servant responses without losing cache consumers' fields", () => 
         },
       },
     ],
-    ascensionAdd: { overWriteTDName: { ascension: { "3": "renamed" } } },
+    ascensionAdd: {
+      overWriteTDName: { ascension: { "3": "renamed" } },
+      overwriteCost: { ascension: {}, costume: { "3": 16 } },
+    },
     script: { SkillRankUp: { "200": [201] } },
   });
 });
@@ -272,6 +278,32 @@ test("force refresh overwrites valid JSON while normal loading reuses it", async
     name: "new",
     extraPassive: [{ id: 2 }],
   });
+});
+
+test("local cache repair restores the base cost and costume override without refreshing raw", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "mash-servant-cost-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "1"));
+  const compactPath = join(root, "1", "servant.json");
+  const rawPath = join(root, "1", "servant-raw.json");
+  const raw = {
+    ...servant(1),
+    cost: 0,
+    ascensionAdd: { overwriteCost: { ascension: {}, costume: { "17": 16 } } },
+  };
+  await writeFile(rawPath, JSON.stringify(raw));
+  for (const oldCache of [servant(1), { ...servant(1), cost: 0 }]) {
+    await writeFile(compactPath, JSON.stringify(compactServant(oldCache)));
+    assert.deepEqual([...(await inspectServantCache("JP", [1], root)).missing], [1]);
+    const result = await loadOrFetchServant("test", "JP", 1, compactPath, {
+      fetcher: async () => { throw new Error("should rebuild locally"); },
+    });
+    assert.equal(result.refreshed, false);
+    assert.equal(result.data.cost, 0);
+    assert.deepEqual(result.data.ascensionAdd, raw.ascensionAdd);
+    assert.equal((await inspectServantCache("JP", [1], root)).valid.length, 1);
+    assert.deepEqual(JSON.parse(await readFile(rawPath, "utf8")), raw);
+  }
 });
 
 test("old JP/CN compact caches missing traits or names rebuild from raw without a network refresh", async (t) => {

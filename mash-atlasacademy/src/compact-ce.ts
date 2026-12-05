@@ -80,6 +80,7 @@ export interface CompactCraftEssence extends CraftEssenceSummary {
   flag?: string;
   flags: string[];
   rarity: number;
+  cost?: number;
   atkMax?: number;
   hpMax?: number;
   face?: string;
@@ -287,6 +288,7 @@ export function compactCraftEssence(raw: NiceEquip, events: BasicEvent[] = []): 
     ...pick(raw, ["originalName", "type", "flag", "atkMax", "hpMax"]),
     flags: Array.isArray(raw.flags) ? raw.flags as string[] : [],
     rarity: raw.rarity,
+    cost: raw.cost,
     ...(face ? { face: face.replace("/Faces/", "/EquipFaces/") } : {}),
     bondEquipOwner: raw.bondEquipOwner ?? null,
     valentineEquipOwner: raw.valentineEquipOwner ?? null,

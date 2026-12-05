@@ -34,6 +34,11 @@ export interface ServantTraitOverrides {
   costume?: Record<string, ServantTrait[]>;
 }
 
+export interface ServantCostOverrides {
+  ascension?: Record<string, number>;
+  costume?: Record<string, number>;
+}
+
 export interface ServantTraitAddition {
   idx: number;
   trait: ServantTrait[];
@@ -48,6 +53,7 @@ export interface ServantTraitAddition {
 
 export interface NiceServant {
   id: number;
+  cost?: number;
   traits?: ServantTrait[];
   traitAdd?: ServantTraitAddition[];
   extraAssets?: NiceServantExtraAssets;
@@ -93,6 +99,7 @@ export interface NiceEquip {
   collectionNo: number;
   name: string;
   rarity: number;
+  cost?: number;
   extraAssets: Record<string, Record<string, Record<string, string>>>;
   skills: Array<Record<string, unknown>>;
   bondEquipOwner?: number | null;
