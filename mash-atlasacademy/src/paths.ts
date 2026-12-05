@@ -13,6 +13,7 @@ export const CRAFT_ESSENCES_FILE = join(CATALOGS_DIR, "craft_essences.json");
 export const EVENTS_CATALOG_FILE = join(CATALOGS_DIR, "events.json");
 export const EVENT_ITEMS_FILE = join(CATALOGS_DIR, "event_items.json");
 export const ITEM_ICONS_DIR = join(ICONS_DIR, "items");
+export const COMMAND_CODE_ICONS_DIR = join(ICONS_DIR, "command-codes");
 export const SERVANTS_VARIANTS_FILE = join(CATALOGS_DIR, "servants_variants.json");
 export const SERVANTS_VARIANTS_CN_FILE = join(
   CATALOGS_DIR,

@@ -75,6 +75,10 @@ export async function fetchItems(region: Region): Promise<unknown> {
   return fetchJson<unknown>(`${API_BASE}/export/${region}/nice_item.json`, `${region} item list`);
 }
 
+export async function fetchBasicCommandCodes(region: Region): Promise<unknown> {
+  return fetchJson(`${API_BASE}/export/${region}/basic_command_code.json`, `${region} basic command code list`);
+}
+
 async function fetchJson<T>(url: string, label: string): Promise<T> {
   const res = await fetch(url);
 
