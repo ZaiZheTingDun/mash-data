@@ -1,3 +1,4 @@
+import { REGIONS } from "../../shared/regions.ts";
 import { requireDataRoot } from "../../shared/data-paths.ts";
 import { fetchBasicCraftEssences, fetchBasicEvents, fetchChangeLog, fetchCraftEssence, fetchDataVersions } from "./api.js";
 import { craftEssencePaths, downloadCraftEssenceImages, loadOrFetchCraftEssence } from "./ce-cache.js";
@@ -100,7 +101,7 @@ export async function downloadAllCraftEssences(options: DownloadCraftEssencesOpt
   const previous = await readDataVersions(cursorPath);
   const failures: string[] = [];
 
-  for (const region of ["JP", "CN"] as const) {
+  for (const region of REGIONS) {
     try {
       const target = normalizeDataVersion(versions[region]);
       if (!target) throw new Error("/info did not return a valid data version");

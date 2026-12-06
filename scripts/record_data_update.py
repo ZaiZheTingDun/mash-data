@@ -12,6 +12,8 @@ from pathlib import Path, PurePosixPath
 
 from assets_release.json_utils import read_json, utc_timestamp, write_json
 
+from regions import REGIONS, REGION_SUFFIXES
+
 
 RESOURCE_TYPES = (
     "从者数据 JSON", "从者原始 JSON", "从者图片", "战斗形态 JSON",
@@ -25,17 +27,17 @@ RESOURCE_TYPES = (
 
 def resource_type(value: str) -> str:
     path = PurePosixPath(value)
-    if value in {"assets/catalogs/command-codes-cn.json", "assets/catalogs/command-codes-jp.json"}:
+    if value in {f"assets/catalogs/command-codes-{region.lower()}.json" for region in REGIONS}:
         return "指令纹章 JSON"
     if value.startswith("assets/catalogs/"):
         return "客户端资源"
-    if path.name in {"servants_variants.json", "servants_variants_cn.json", "servant_variants.json", "servant_variants_cn.json"} and path.parts[0] == "assets":
+    if path.name in {f"{stem}{suffix.replace('-', '_')}.json" for stem in ("servants_variants", "servant_variants") for suffix in REGION_SUFFIXES} and path.parts[0] == "assets":
         return "战斗形态 JSON"
     if value.startswith("assets/servants/"):
-        if path.name in {"servant-raw.json", "servant-cn-raw.json"}:
+        if path.name in {f"servant{suffix}-raw.json" for suffix in REGION_SUFFIXES}:
             return "从者原始 JSON"
         return "从者数据 JSON" if path.suffix == ".json" else "从者图片"
-    if value.startswith("assets/ces/") and path.name in {"craft-essence-raw.json", "craft-essence-cn-raw.json"}:
+    if value.startswith("assets/ces/") and path.name in {f"craft-essence{suffix}-raw.json" for suffix in REGION_SUFFIXES}:
         return "概念礼装原始 JSON"
     for directory, data_label, image_label in (
         ("ces", "概念礼装 JSON", "概念礼装图片"),
@@ -73,7 +75,7 @@ def resource_counts(changes: list[dict]) -> dict:
 def render_summary(result: dict, commit: str, push_outcome: str) -> str:
     status = "无变化" if not result["changed"] else "已提交并推送" if push_outcome == "success" else "推送失败"
     lines = [f"更新结果：{status}", "", f"Private commit: `{commit}`", "",
-             "统计单位为文件，JP/CN 分别计数；原始 JSON 与精简数据分开统计。", "",
+             "统计单位为文件，各服分别计数；原始 JSON 与精简数据分开统计。", "",
              "| 资源类型 | 新增 | 修改 | 删除 |", "| --- | ---: | ---: | ---: |"]
     for label, counts in result["countsByResource"].items():
         lines.append(f'| {label} | {counts["A"]} | {counts["M"]} | {counts["D"]} |')

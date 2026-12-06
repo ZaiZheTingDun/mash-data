@@ -1,3 +1,4 @@
+import { REGIONS, regionSuffix } from "../../shared/regions.ts";
 import { requireDataRoot } from "../../shared/data-paths.ts";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -290,8 +291,7 @@ export async function compactAllServants(): Promise<CompactAllServantsResult> {
   for (const entry of entries) {
     if (!entry.isDirectory() || !/^\d+$/.test(entry.name)) continue;
     for (const [fileName, rawFileName] of [
-      ["servant.json", "servant-raw.json"],
-      ["servant-cn.json", "servant-cn-raw.json"],
+      ...REGIONS.map(region => [`servant${regionSuffix(region)}.json`, `servant${regionSuffix(region)}-raw.json`] as const),
     ] as const) {
       const compactPath = join(SERVANTS_DIR, entry.name, fileName);
       const rawPath = join(SERVANTS_DIR, entry.name, rawFileName);

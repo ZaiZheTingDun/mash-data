@@ -1,3 +1,4 @@
+import { REGIONS, regionSuffix } from "../../shared/regions.ts";
 import "./setup-data-root.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -9,11 +10,11 @@ import { writeJson } from "../src/fs-utils.js";
 import { CATALOGS_DIR, SERVANTS_DIR, SKILLS_DIR } from "../src/paths.js";
 import { formConditions, npOnlyVariantServant } from "./fixtures/variant-servant.js";
 
-test("JP/CN combine follows inherited skills, preserves metadata and isolates replaced slots", async () => {
-  for (const region of ["JP", "CN"] as const) {
-    const servantFile = region === "JP" ? "servant.json" : "servant-cn.json";
-    const variantsFile = region === "JP" ? "servant_variants.json" : "servant_variants_cn.json";
-    const skillFile = region === "JP" ? "skill.json" : "skill_cn.json";
+test("regional combine follows inherited skills, preserves metadata and isolates replaced slots", async () => {
+  for (const region of REGIONS) {
+    const servantFile = `servant${regionSuffix(region)}.json`;
+    const variantsFile = `servant_variants${regionSuffix(region, "_")}.json`;
+    const skillFile = `skill${regionSuffix(region, "_")}.json`;
 
     for (const collectionNo of [457, 458]) {
       const source = npOnlyVariantServant();
@@ -39,10 +40,10 @@ test("JP/CN combine follows inherited skills, preserves metadata and isolates re
   }
 
   await combineServantVariants();
-  const outputs = ["servants_variants.json", "servants_variants_cn.json"];
+  const outputs = REGIONS.map(region => `servants_variants${regionSuffix(region, "_")}.json`);
   const before = await Promise.all(outputs.map((file) => readFile(join(CATALOGS_DIR, file), "utf8")));
 
-  for (const [index, region] of ["JP", "CN"].entries()) {
+  for (const [index, region] of REGIONS.entries()) {
     const [inherited, overridden] = JSON.parse(before[index]!) as ServantVariants[];
     assert.deepEqual(inherited?.variants.map(({ ids }) => ids), [[1, 2], [3, 4]]);
     const shared = [

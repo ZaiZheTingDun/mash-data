@@ -1,7 +1,8 @@
+import { REGIONS, readRegions, regionRecord, regionSuffix } from "../../shared/regions.ts";
 import { requireDataRoot } from "../../shared/data-paths.ts";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { compactCraftEssence, craftEssenceSummary, validateEventIndex, validateRawCraftEssence, type CraftEssenceSummary } from "./compact-ce.js";
+import { compactCraftEssence, craftEssenceSummary, validateEventIndex, validateRawCraftEssence, type CompactCraftEssence, type CraftEssenceSummary } from "./compact-ce.js";
 import { craftEssencePaths } from "./ce-cache.js";
 import { fileExists, readJson, writeJsonAtomic } from "./fs-utils.js";
 import { CES_DIR, CRAFT_ESSENCES_FILE, EVENT_INDEX_FILES } from "./paths.js";
@@ -51,43 +52,53 @@ export async function combineCraftEssences(options: CombineCraftEssencesOptions 
   const cesDir = options.cesDir ?? CES_DIR;
   const output = options.output ?? CRAFT_ESSENCES_FILE;
   const eventFiles = options.eventIndexFiles ?? EVENT_INDEX_FILES;
-  const events: Record<Region, BasicEvent[]> = { JP: [], CN: [] };
-  for (const region of ["JP", "CN"] as const) {
-    // A missing event index is an incomplete migration, not an empty event list.
+  const events = await readRegions(async region => {
     const value = await readJson<unknown>(eventFiles[region]);
     validateEventIndex(value);
-    events[region] = value;
-  }
+    return value;
+  });
   const dirs = (await readdir(cesDir, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory() && /^\d+$/.test(entry.name))
     .map((entry) => entry.name).sort((a, b) => Number(a) - Number(b));
-  const craftEssences: CombinedCraftEssence[] = [];
+  const grouped = new Map<number, Partial<Record<Region, CompactCraftEssence>>>();
   for (const dir of dirs) {
-    const load = async (region: Region) => {
+    let found = false;
+    for (const region of REGIONS) {
       const paths = craftEssencePaths(region, Number(dir), cesDir);
       if (!(await fileExists(paths.raw))) {
         if (await fileExists(paths.compact)) throw new Error(`[${region} ce ${dir}] Missing full raw cache; run start:ces to migrate basic JSON`);
-        return null;
+        continue;
       }
+      found = true;
       const raw = await readJson<unknown>(paths.raw);
       validateRawCraftEssence(raw, Number(dir));
-      return compactCraftEssence(raw, events[region]);
-    };
-    const jp = await load("JP");
-    const cn = await load("CN");
-    const ce = jp ?? cn;
-    if (!ce) throw new Error(`[ce ${dir}] Missing full raw cache`);
-    if (jp && cn && jp.id !== cn.id) throw new Error(`[ce ${dir}] JP/CN ID mismatch`);
-    // Do not trust an old compact file after extractor changes.
-    if (jp) await writeJsonAtomic(join(cesDir, dir, "craft-essence.json"), jp);
-    if (cn) await writeJsonAtomic(join(cesDir, dir, "craft-essence-cn.json"), cn);
-    craftEssences.push({
-      id: ce.id, collectionNo: ce.collectionNo,
-      name: ce.name, name_cn: cn?.name ?? null,
-      rarity: ce.rarity, cost: ce.cost, flag: ce.flag ?? null, flags: ce.flags,
-      regions: { JP: jp ? craftEssenceSummary(jp) : null, CN: cn ? craftEssenceSummary(cn) : null },
-    });
+      const ce = compactCraftEssence(raw, events[region]);
+      const rows = grouped.get(ce.id) ?? {};
+      if (rows[region]) throw new Error(`[${region} ce ${dir}] Duplicate Atlas ID ${ce.id}`);
+      rows[region] = ce;
+      grouped.set(ce.id, rows);
+      await writeJsonAtomic(paths.compact, ce);
+    }
+    if (!found) throw new Error(`[ce ${dir}] Missing full raw cache`);
   }
+  const craftEssences = [...grouped.values()].map((rows): CombinedCraftEssence => {
+    const ce = REGIONS.map(region => rows[region]).find(row => row !== undefined)!;
+    const localizations = Object.fromEntries(REGIONS.flatMap(region => {
+      const suffix = regionSuffix(region, "_");
+      if (!suffix) return [];
+      const row = rows[region];
+      return [
+        [`name${suffix}`, row?.name ?? null],
+        ...(row && row.collectionNo !== ce.collectionNo ? [[`collectionNo${region}`, row.collectionNo]] : []),
+      ];
+    }));
+    return {
+      id: ce.id, collectionNo: ce.collectionNo, name: ce.name,
+      name_cn: rows.CN?.name ?? null, ...localizations,
+      rarity: ce.rarity, cost: ce.cost, flag: ce.flag ?? null, flags: ce.flags,
+      regions: regionRecord(region => rows[region] ? craftEssenceSummary(rows[region]) : null),
+    };
+  }).sort((a, b) => a.collectionNo - b.collectionNo || a.id - b.id);
   if (craftEssences.length === 0) throw new Error("No craft essences to combine");
   await writeJsonAtomic(output, craftEssences, { arrayItemPerLine: true });
   console.log(`Combined craft essences. written=${craftEssences.length} output=${output}`);

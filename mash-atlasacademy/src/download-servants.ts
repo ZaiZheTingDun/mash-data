@@ -1,3 +1,4 @@
+import { REGIONS } from "../../shared/regions.ts";
 import { requireDataRoot } from "../../shared/data-paths.ts";
 import {
   fetchBasicServants,
@@ -97,7 +98,7 @@ export async function downloadAllServants(
   const localVersions = await dependencies.readVersions(dataVersionFile);
   const failures: string[] = [];
 
-  for (const region of ["JP", "CN"] as const) {
+  for (const region of REGIONS) {
     const targetVersion = normalizeDataVersion(remoteVersions[region]);
     if (!targetVersion) {
       failures.push(`${region}: /info did not return a valid data version`);

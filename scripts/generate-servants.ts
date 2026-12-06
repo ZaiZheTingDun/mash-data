@@ -2,6 +2,7 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { requireDataRoot } from "../shared/data-paths.ts";
+import { PRIMARY_REGION, REGIONS, readRegions, regionRecord, regionSuffix } from "../shared/regions.ts";
 import { formatResourceJson } from "../shared/resource-json.ts";
 import type { Region, ServantCostOverrides, ServantTrait, ServantTraitAddition, ServantTraitOverrides } from "../mash-atlasacademy/src/types.ts";
 
@@ -39,7 +40,10 @@ interface ServantInput {
   };
 }
 
-interface ResourceNoblePhantasm {
+type RegionalNames = Partial<Record<`name${Region}`, string>>;
+type ServantSources = Record<Region, ServantInput | undefined>;
+
+interface ResourceNoblePhantasm extends RegionalNames {
   id: number;
   name: string;
   nameJP: string;
@@ -48,7 +52,7 @@ interface ResourceNoblePhantasm {
   cardName: string;
 }
 
-interface ServantNameOverride {
+interface ServantNameOverride extends RegionalNames {
   ids: number[];
   nameJP: string;
   nameCN: string;
@@ -72,9 +76,9 @@ interface ResourceServant {
   rarity: number;
   cost?: number;
   costOverrides?: Partial<Record<Region, ServantCostOverrides>>;
-  traits: { JP: number[] | null; CN: number[] | null };
-  traitOverrides: { JP: ResourceTraitOverrides | null; CN: ResourceTraitOverrides | null };
-  traitAdd: { JP: ResourceTraitAddition[] | null; CN: ResourceTraitAddition[] | null };
+  traits: Record<Region, number[] | null>;
+  traitOverrides: Record<Region, ResourceTraitOverrides | null>;
+  traitAdd: Record<Region, ResourceTraitAddition[] | null>;
   noblePhantasms: ResourceNoblePhantasm[];
   overWriteServantNames?: ServantNameOverride[];
 }
@@ -128,9 +132,9 @@ function normalizeKey(value: unknown): string {
     .replace(/[·・･‧\s/／]+/g, "");
 }
 
-function buildCnNpById(cnServant: ServantInput | undefined): Map<number, NoblePhantasmInput> {
+function buildNpById(servant: ServantInput | undefined): Map<number, NoblePhantasmInput> {
   const map = new Map<number, NoblePhantasmInput>();
-  for (const np of cnServant?.noblePhantasms ?? []) {
+  for (const np of servant?.noblePhantasms ?? []) {
     if (Number.isInteger(np?.id)) map.set(np.id, np);
   }
   return map;
@@ -144,40 +148,36 @@ function tdRubyOverrides(servant: ServantInput | undefined): NameOverrides {
   return servant?.ascensionAdd?.overWriteTDRuby ?? {};
 }
 
+function localizedNames(read: (region: Region) => unknown): RegionalNames {
+  const entries = REGIONS.flatMap(region => {
+    const name = read(region);
+    return typeof name === "string" && name.trim() ? [[`name${region}`, name]] : [];
+  });
+  return Object.fromEntries(entries);
+}
+
 function buildNoblePhantasmNameOverrides(
-  jpServant: ServantInput,
-  cnServant: ServantInput | undefined,
+  servants: ServantSources,
   baseNp: ResourceNoblePhantasm | undefined,
 ): ResourceNoblePhantasm[] {
   if (!baseNp) return [];
-
-  const jpNames = tdNameOverrides(jpServant);
-  const cnNames = tdNameOverrides(cnServant);
-  const jpRubies = tdRubyOverrides(jpServant);
-  const cnRubies = tdRubyOverrides(cnServant);
+  const names = regionRecord(region => tdNameOverrides(servants[region]));
+  const rubies = regionRecord(region => tdRubyOverrides(servants[region]));
   const result: ResourceNoblePhantasm[] = [];
 
   for (const scope of ["ascension", "costume"] as const) {
-    const keys = new Set([
-      ...Object.keys(jpNames[scope] ?? {}),
-      ...Object.keys(cnNames[scope] ?? {}),
-    ]);
+    const keys = new Set(REGIONS.flatMap(region => Object.keys(names[region][scope] ?? {})));
     for (const key of keys) {
-      const nameJp =
-        asNonEmptyString(jpNames[scope]?.[key]) ??
-        asNonEmptyString(cnNames[scope]?.[key]);
-      if (!isUsableNpName(nameJp)) continue;
+      const firstName = REGIONS.map(region => asNonEmptyString(names[region][scope]?.[key])).find(isUsableNpName);
+      if (!firstName) continue;
 
-      const nameCn = asNonEmptyString(cnNames[scope]?.[key]) ?? nameJp;
-      const name =
-        asNonEmptyString(cnRubies[scope]?.[key]) ??
-        asNonEmptyString(jpRubies[scope]?.[key]) ??
-        nameCn;
+      const nameCn = asNonEmptyString(names.CN[scope]?.[key]) ?? firstName;
+      const name = asNonEmptyString(rubies.CN[scope]?.[key])
+        ?? asNonEmptyString(rubies[PRIMARY_REGION][scope]?.[key]) ?? nameCn;
       result.push({
-        ...baseNp,
-        name,
-        nameJP: nameJp,
-        nameCN: nameCn,
+        id: baseNp.id, card: baseNp.card, cardName: baseNp.cardName,
+        ...localizedNames(region => names[region][scope]?.[key]),
+        name, nameJP: firstName, nameCN: nameCn,
       });
     }
   }
@@ -185,34 +185,34 @@ function buildNoblePhantasmNameOverrides(
   return result;
 }
 
-function buildNoblePhantasms(jpServant: ServantInput, cnServant: ServantInput | undefined): ResourceNoblePhantasm[] {
-  const cnById = buildCnNpById(cnServant);
+function noblePhantasmKey(np: ResourceNoblePhantasm): string {
+  return [...REGIONS.map(region => normalizeKey(np[`name${region}`])), np.cardName].join("|");
+}
+
+function buildNoblePhantasms(primary: ServantInput, servants: ServantSources): ResourceNoblePhantasm[] {
+  const sources = regionRecord(region => buildNpById(servants[region]));
   const resultIndexByKey = new Map<string, number>();
   const camelResult: ResourceNoblePhantasm[] = [];
 
-  for (const jpNp of jpServant.noblePhantasms ?? []) {
+  for (const jpNp of primary.noblePhantasms ?? []) {
     const nameJp = asNonEmptyString(jpNp.name);
     if (!isUsableNpName(nameJp)) continue;
 
-    const cnNp = cnById.get(jpNp.id);
+    const cnNp = sources.CN.get(jpNp.id);
     const nameCn = asNonEmptyString(cnNp?.name) ?? nameJp;
     const name = displayNpName(cnNp) ?? displayNpName(jpNp) ?? nameJp;
     const rawCard = asNonEmptyString(jpNp.card) ?? "";
     const compatibleCard = cardName(rawCard) ?? rawCard;
-    const dedupeKey = [
-      normalizeKey(nameJp),
-      normalizeKey(nameCn),
-      compatibleCard,
-    ].join("|");
-
     const camelNp = {
       id: jpNp.id,
+      ...localizedNames(region => sources[region].get(jpNp.id)?.name),
       name,
       nameJP: nameJp,
       nameCN: nameCn,
       card: rawCard,
       cardName: compatibleCard,
     };
+    const dedupeKey = noblePhantasmKey(camelNp);
     const existingIndex = resultIndexByKey.get(dedupeKey);
     if (existingIndex === undefined) {
       resultIndexByKey.set(dedupeKey, camelResult.length);
@@ -229,16 +229,8 @@ function buildNoblePhantasms(jpServant: ServantInput, cnServant: ServantInput | 
     (greatest, np) => (!greatest || np.id > greatest.id ? np : greatest),
     undefined,
   );
-  for (const overrideNp of buildNoblePhantasmNameOverrides(
-    jpServant,
-    cnServant,
-    baseNp,
-  )) {
-    const dedupeKey = [
-      normalizeKey(overrideNp.nameJP),
-      normalizeKey(overrideNp.nameCN),
-      overrideNp.cardName,
-    ].join("|");
+  for (const overrideNp of buildNoblePhantasmNameOverrides(servants, baseNp)) {
+    const dedupeKey = noblePhantasmKey(overrideNp);
     if (resultIndexByKey.has(dedupeKey)) continue;
     resultIndexByKey.set(dedupeKey, camelResult.length);
     camelResult.push(overrideNp);
@@ -254,10 +246,11 @@ function ascensionVariantId(limitCount: number): number | undefined {
   return undefined;
 }
 
-function buildCostumeVariantIdByLimitCount(jpServant: ServantInput, cnServant: ServantInput | undefined): Map<number, number> {
+function buildCostumeVariantIdByLimitCount(servants: ServantSources): Map<number, number> {
   const result = new Map<number, number>();
 
-  for (const servant of [jpServant, cnServant]) {
+  for (const region of REGIONS) {
+    const servant = servants[region];
     for (const [battleCharaIdValue, costume] of Object.entries(
       servant?.profile?.costume ?? {},
     )) {
@@ -273,65 +266,29 @@ function buildCostumeVariantIdByLimitCount(jpServant: ServantInput, cnServant: S
   return result;
 }
 
-function buildOverWriteServantNames(jpServant: ServantInput, cnServant: ServantInput | undefined): ServantNameOverride[] {
-  const jpOverwrites =
-    jpServant?.ascensionAdd?.overWriteServantName ?? {};
-  const cnOverwrites =
-    cnServant?.ascensionAdd?.overWriteServantName ?? {};
-  const costumeVariantIdByLimitCount = buildCostumeVariantIdByLimitCount(
-    jpServant,
-    cnServant,
-  );
-  const indexByName = new Map<string, number>();
+function buildOverWriteServantNames(servants: ServantSources): ServantNameOverride[] {
+  const overwrites = regionRecord(region => servants[region]?.ascensionAdd?.overWriteServantName ?? {});
+  const costumes = buildCostumeVariantIdByLimitCount(servants);
+  const byName = new Map<string, ServantNameOverride>();
   const result: ServantNameOverride[] = [];
 
-  function addName(variantId: number, jpNameValue: unknown, cnNameValue: unknown): void {
-    const nameJp = asNonEmptyString(jpNameValue);
-    if (!nameJp) return;
-
-    const nameCn = asNonEmptyString(cnNameValue) ?? nameJp;
-    const dedupeKey = [nameJp, nameCn].join("\0");
-
-    const existingIndex = indexByName.get(dedupeKey);
-    if (existingIndex !== undefined) {
-      if (!result[existingIndex].ids.includes(variantId)) {
-        result[existingIndex].ids.push(variantId);
+  for (const scope of ["ascension", "costume"] as const) {
+    const keys = new Set(REGIONS.flatMap(region => Object.keys(overwrites[region][scope] ?? {})));
+    for (const key of keys) {
+      const variantId = scope === "ascension" ? ascensionVariantId(Number(key)) : costumes.get(Number(key));
+      const names = localizedNames(region => overwrites[region][scope]?.[key]);
+      const nameJP = REGIONS.map(region => names[`name${region}`]).find(name => name !== undefined);
+      if (variantId === undefined || !nameJP) continue;
+      const entry = { ...names, ids: [variantId], nameJP, nameCN: names.nameCN ?? nameJP };
+      const dedupeKey = JSON.stringify(REGIONS.map(region => entry[`name${region}`]));
+      const existing = byName.get(dedupeKey);
+      if (existing) {
+        if (!existing.ids.includes(variantId)) existing.ids.push(variantId);
+      } else {
+        byName.set(dedupeKey, entry);
+        result.push(entry);
       }
-      return;
     }
-
-    indexByName.set(dedupeKey, result.length);
-    result.push({
-      ids: [variantId],
-      nameJP: nameJp,
-      nameCN: nameCn,
-    });
-  }
-
-  for (const [limitCountValue, jpNameValue] of Object.entries(
-    jpOverwrites.ascension ?? {},
-  )) {
-    const limitCount = Number(limitCountValue);
-    const variantId = ascensionVariantId(limitCount);
-    if (variantId === undefined) continue;
-    addName(
-      variantId,
-      jpNameValue,
-      cnOverwrites.ascension?.[limitCountValue],
-    );
-  }
-
-  for (const [limitCountValue, jpNameValue] of Object.entries(
-    jpOverwrites.costume ?? {},
-  )) {
-    const limitCount = Number(limitCountValue);
-    const variantId = costumeVariantIdByLimitCount.get(limitCount);
-    if (variantId === undefined) continue;
-    addName(
-      variantId,
-      jpNameValue,
-      cnOverwrites.costume?.[limitCountValue],
-    );
   }
 
   for (const entry of result) entry.ids.sort((a, b) => a - b);
@@ -388,26 +345,23 @@ async function withCostFromRaw(servant: ServantInput, rawPath: string): Promise<
   };
 }
 
-function buildEntry(jpServant: ServantInput, cnServant: ServantInput | undefined): ResourceServant {
+function buildEntry(jpServant: ServantInput, sources: ServantSources): ResourceServant {
+  const cnServant = sources.CN;
   const collectionNo = jpServant.collectionNo;
   const id = jpServant.id;
   const nameJp = asNonEmptyString(jpServant.name) ?? "";
   const nameCn = asNonEmptyString(cnServant?.name) ?? nameJp;
   const className = asNonEmptyString(jpServant.className) ?? "";
   const rarity = Number.isInteger(jpServant.rarity) ? jpServant.rarity : 0;
-  const traitsJP = resourceTraits(jpServant.traits);
-  const traitsCN = resourceTraits(cnServant?.traits);
-  const costOverridesJP = resourceCostOverrides(jpServant);
-  const costOverridesCN = resourceCostOverrides(cnServant);
-  const nps = buildNoblePhantasms(jpServant, cnServant);
-  const overWriteServantNames = buildOverWriteServantNames(
-    jpServant,
-    cnServant,
-  );
+  const costs = regionRecord(region => resourceCostOverrides(sources[region]));
+  const names = localizedNames(region => sources[region]?.name);
+  const nps = buildNoblePhantasms(jpServant, sources);
+  const overWriteServantNames = buildOverWriteServantNames(sources);
 
   const entry: ResourceServant = {
     id,
     collectionNo,
+    ...names,
     nameCN: nameCn,
     nameJP: nameJp,
     classId: jpServant.classId,
@@ -415,18 +369,10 @@ function buildEntry(jpServant: ServantInput, cnServant: ServantInput | undefined
     type: jpServant.type,
     rarity,
     cost: jpServant.cost,
-    ...(costOverridesJP || costOverridesCN ? {
-      costOverrides: { JP: costOverridesJP, CN: costOverridesCN },
-    } : {}),
-    traits: { JP: traitsJP, CN: traitsCN },
-    traitOverrides: {
-      JP: resourceTraitOverrides(jpServant.ascensionAdd?.individuality),
-      CN: resourceTraitOverrides(cnServant?.ascensionAdd?.individuality),
-    },
-    traitAdd: {
-      JP: resourceTraitAdditions(jpServant.traitAdd),
-      CN: resourceTraitAdditions(cnServant?.traitAdd),
-    },
+    ...(Object.values(costs).some(Boolean) ? { costOverrides: costs } : {}),
+    traits: regionRecord(region => resourceTraits(sources[region]?.traits)),
+    traitOverrides: regionRecord(region => resourceTraitOverrides(sources[region]?.ascensionAdd?.individuality)),
+    traitAdd: regionRecord(region => resourceTraitAdditions(sources[region]?.traitAdd)),
     noblePhantasms: nps,
   };
   if (overWriteServantNames.length > 0) {
@@ -446,13 +392,15 @@ const servants: ResourceServant[] = [];
 const missingCn: number[] = [];
 for (const collectionNo of collectionNos) {
   const servantDir = resolve(servantsDir, String(collectionNo));
-  const jpServant = await readJson<ServantInput>(resolve(servantDir, "servant.json"));
-  const cnServant = await readJsonIfExists<ServantInput>(resolve(servantDir, "servant-cn.json"));
-  if (!cnServant) missingCn.push(collectionNo);
-  servants.push(buildEntry(
-    await withCostFromRaw(jpServant, resolve(servantDir, "servant-raw.json")),
-    cnServant && await withCostFromRaw(cnServant, resolve(servantDir, "servant-cn-raw.json")),
-  ));
+  const sources = await readRegions(async region => {
+    const stem = `servant${regionSuffix(region)}`;
+    const servant = await readJsonIfExists<ServantInput>(resolve(servantDir, `${stem}.json`));
+    return servant && withCostFromRaw(servant, resolve(servantDir, `${stem}-raw.json`));
+  });
+  const primary = REGIONS.map(region => sources[region]).find(source => source !== undefined);
+  if (!primary) throw new Error(`Missing servant JSON in ${servantDir}`);
+  if (!sources.CN) missingCn.push(collectionNo);
+  servants.push(buildEntry(primary, sources));
 }
 
 await mkdir(dirname(outputPath), { recursive: true });

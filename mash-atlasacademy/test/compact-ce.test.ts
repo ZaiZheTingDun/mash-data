@@ -154,7 +154,7 @@ test("owner index supports multiple Mash bond CEs and valentine CEs, using inter
   ];
   const ces: CombinedCraftEssence[] = raws.map((raw) => ({
     id: raw.id, collectionNo: raw.collectionNo, name: raw.name, name_cn: null,
-    rarity: raw.rarity, flag: null, flags: [], regions: { JP: compactCraftEssence(raw), CN: null },
+    rarity: raw.rarity, flag: null, flags: [], regions: { JP: compactCraftEssence(raw), CN: null, TW: null },
   }));
   assert.deepEqual(buildCraftEssenceOwnerIndex(ces, "JP").get(800100), {
     bondEquipIds: [9309050, 9311670], valentineEquipIds: [9800700],

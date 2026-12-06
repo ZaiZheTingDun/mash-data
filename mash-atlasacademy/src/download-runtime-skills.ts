@@ -1,3 +1,4 @@
+import { REGIONS, regionSuffix } from "../../shared/regions.ts";
 import { requireDataRoot } from "../../shared/data-paths.ts";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,16 +13,11 @@ interface ServantWithSkillRankUp {
   };
 }
 
-interface DownloadTarget {
-  region: "JP" | "CN";
-  servantFile: string;
-  skillFile: "skill.json" | "skill_cn.json";
-}
-
-const TARGETS: DownloadTarget[] = [
-  { region: "JP", servantFile: "servant.json", skillFile: "skill.json" },
-  { region: "CN", servantFile: "servant-cn.json", skillFile: "skill_cn.json" },
-];
+const TARGETS = REGIONS.map(region => ({
+  region,
+  servantFile: `servant${regionSuffix(region)}.json`,
+  skillFile: `skill${regionSuffix(region, "_")}.json`,
+}));
 
 function referencedSkillIds(
   value: Record<string, number[]> | undefined,

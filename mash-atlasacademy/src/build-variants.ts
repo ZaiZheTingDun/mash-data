@@ -1,3 +1,4 @@
+import { REGIONS, regionSuffix } from "../../shared/regions.ts";
 import { requireDataRoot } from "../../shared/data-paths.ts";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -466,24 +467,11 @@ export function buildServantVariants(data: RawServant): ServantVariants {
   return { id: collectionNo, variants };
 }
 
-interface BuildVariantTarget {
-  servantFile: string;
-  variantsFile: string;
-  label: string;
-}
-
-const BUILD_TARGETS: BuildVariantTarget[] = [
-  {
-    servantFile: "servant.json",
-    variantsFile: "servant_variants.json",
-    label: "JP",
-  },
-  {
-    servantFile: "servant-cn.json",
-    variantsFile: "servant_variants_cn.json",
-    label: "CN",
-  },
-];
+const BUILD_TARGETS = REGIONS.map(region => ({
+  servantFile: `servant${regionSuffix(region)}.json`,
+  variantsFile: `servant_variants${regionSuffix(region, "_")}.json`,
+  label: region,
+}));
 
 export async function buildAllServantVariants(): Promise<void> {
   const entries = await readdir(SERVANTS_DIR, { withFileTypes: true });

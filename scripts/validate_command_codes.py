@@ -8,7 +8,10 @@ from pathlib import Path
 from PIL import Image
 
 
-REGIONS = ("cn", "jp")
+from regions import REGIONS as ATLAS_REGIONS
+
+
+REGIONS = tuple(region.lower() for region in ATLAS_REGIONS)
 
 
 def validate_command_codes(assets: Path, region: str) -> None:

@@ -1,3 +1,4 @@
+import { REGIONS, regionRecord } from "../../shared/regions.ts";
 import "./setup-data-root.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -16,14 +17,14 @@ async function setup(t: TestContext) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const cesDir = join(root, "ces");
   const dataVersionFile = join(root, "cursor.json");
-  const eventIndexFiles = { JP: join(root, "events-jp.json"), CN: join(root, "events-cn.json") };
+  const eventIndexFiles = regionRecord(region => join(root, `events-${region.toLowerCase()}.json`));
   return { root, cesDir, dataVersionFile, eventIndexFiles, delayMs: 0 };
 }
 
 function change(commit: string, changes: Partial<AtlasChangeRecord["changes"]> = {}): AtlasChangeRecord {
   return { commit, timestamp: 1, changes: { svt: [], ce: [], skill: [], func: [], buff: [], np: [], ...changes } };
 }
-const versions = (hash: string) => ({ JP: { hash, timestamp: 1 }, CN: { hash, timestamp: 1 } });
+const versions = (hash: string) => regionRecord(() => ({ hash, timestamp: 1 }));
 
 async function pipeline(t: TestContext) {
   const paths = await setup(t);
@@ -90,7 +91,7 @@ test("CE, skill, function, nested function and Buff changes refresh owners, with
 test("independent cursors migrate then skip downloads, rebuild compact files, and refresh effect dependencies", async (t) => {
   const { paths, deps, options, raw, fetched } = await pipeline(t);
   await downloadAllCraftEssences(options);
-  assert.deepEqual(fetched.sort(), ["CN:330", "JP:330"]);
+  assert.deepEqual(fetched.sort(), REGIONS.map(region => `${region}:330`).sort());
   fetched.length = 0;
   await rm(craftEssencePaths("JP", 330, paths.cesDir).compact);
   await downloadAllCraftEssences(options);
@@ -100,7 +101,7 @@ test("independent cursors migrate then skip downloads, rebuild compact files, an
   deps.fetchChanges = async () => [change("aaa"), change("bbb", { func: [{ id: 5136 }] })].map((r) => JSON.stringify(r)).join("\n");
   raw.skills = [bondSkill(990554, 0, 30)];
   await downloadAllCraftEssences(options);
-  assert.deepEqual(fetched.sort(), ["CN:330", "JP:330"]);
+  assert.deepEqual(fetched.sort(), REGIONS.map(region => `${region}:330`).sort());
   const compact = await readJson<{ bondBonuses: Array<{ values: Array<{ percent: number }> }> }>(craftEssencePaths("JP", 330, paths.cesDir).compact);
   assert.equal(compact.bondBonuses[0]?.values[0]?.percent, 3);
   assert.deepEqual(await readJson(paths.dataVersionFile), versions("bbb"));
@@ -142,14 +143,14 @@ test("invalid event index or stale target stops updates without advancing that r
 
 test("combiner rebuilds from raw, separates regions, marks CN missing, and leaves previous output on error", async (t) => {
   const paths = await setup(t);
-  for (const region of ["JP", "CN"] as const) {
+  for (const region of REGIONS) {
     await writeJsonAtomic(paths.eventIndexFiles[region], [{ id: 10, name: `${region} event` }]);
     const raw = equip(1, {
-      name: `${region} name`, skills: [{ ...bondSkill(100, 0, region === "JP" ? 20 : 10),
+      name: `${region} name`, collectionNo: region === "TW" ? 300001 : 1, skills: [{ ...bondSkill(100, 0, region === "JP" ? 20 : 10),
         skillSvts: [{ svtId: 9400001, eventId: 10 }],
       }],
     });
-    await writeJsonAtomic(craftEssencePaths(region, 1, paths.cesDir).raw, raw);
+    await writeJsonAtomic(craftEssencePaths(region, raw.collectionNo, paths.cesDir).raw, raw);
   }
   await writeJsonAtomic(craftEssencePaths("JP", 2, paths.cesDir).raw, equip(2));
   const options = { ...paths, output: join(paths.root, "craft_essences.json") };
@@ -159,6 +160,7 @@ test("combiner rebuilds from raw, separates regions, marks CN missing, and leave
   assert.equal(result[0]?.regions.JP?.bondBonuses[0]?.values[0]?.percent, 2);
   assert.equal(result[0]?.regions.CN?.bondBonuses[0]?.values[0]?.percent, 1);
   assert.deepEqual(result[0]?.regions.CN?.events, [{ id: 10 }]);
+  assert.equal(result[0]?.regions.TW?.bondBonuses[0]?.values[0]?.percent, 1);
   assert.equal(result[1]?.regions.CN, null);
   assert.deepEqual(result[1]?.regions.JP?.events, []);
   const before = await readFile(options.output, "utf8");

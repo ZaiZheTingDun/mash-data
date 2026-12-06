@@ -1,3 +1,4 @@
+import { REGIONS, regionSuffix } from "../../shared/regions.ts";
 import { join } from "node:path";
 import { fileExists, readJson, writeJsonAtomic } from "./fs-utils.js";
 import { DATA_VERSION_FILE, SERVANTS_DIR } from "./paths.js";
@@ -206,8 +207,8 @@ export async function inspectServantCache(
   const valid: ServantCacheEntry[] = [];
   const missing = new Set<number>();
   const invalid = new Set<number>();
-  const fileName = region === "JP" ? "servant.json" : "servant-cn.json";
-  const rawFileName = region === "JP" ? "servant-raw.json" : "servant-cn-raw.json";
+  const fileName = `servant${regionSuffix(region)}.json`;
+  const rawFileName = `servant${regionSuffix(region)}-raw.json`;
 
   for (const collectionNo of collectionNos) {
     const path = join(servantsDir, String(collectionNo), fileName);
@@ -252,7 +253,7 @@ export async function readDataVersions(
     if (!value || typeof value !== "object") return {};
     const record = value as Record<string, unknown>;
     const versions: AtlasDataVersions = {};
-    for (const region of ["JP", "CN"] as const) {
+    for (const region of REGIONS) {
       const version = normalizeDataVersion(record[region]);
       if (version) versions[region] = version;
     }

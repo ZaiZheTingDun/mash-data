@@ -228,9 +228,9 @@ test("resource servants use one record per line, preserving empty traits and mis
   assert.ok(generated.every((entry: Record<string, unknown>) => !Object.hasOwn(entry, "traitIds")));
   const jp = [203, 304];
   assert.deepEqual(generated.map((entry: { traits: unknown }) => entry.traits), [
-    { JP: jp, CN: [203] },
-    { JP: jp, CN: null },
-    { JP: [], CN: null },
+    { JP: jp, CN: [203], TW: null },
+    { JP: jp, CN: null, TW: null },
+    { JP: [], CN: null, TW: null },
   ]);
 });
 
@@ -270,13 +270,13 @@ test("resource form trait overrides retain source numbering and conditional addi
   assert.deepEqual(generated.map((entry: { traits: { JP: unknown } }) => entry.traits.JP), [[201], [201], [201]]);
   assert.deepEqual(generated.map((entry: { traitOverrides: unknown }) => entry.traitOverrides), [
     { JP: { ascension: { "0": [], "1": [304], "3": [201] }, costume: { "100130": [203] } },
-      CN: { ascension: { "3": [203] }, costume: {} } },
-    { JP: { ascension: {}, costume: {} }, CN: null },
-    { JP: null, CN: null },
+      CN: { ascension: { "3": [203] }, costume: {} }, TW: null },
+    { JP: { ascension: {}, costume: {} }, CN: null, TW: null },
+    { JP: null, CN: null, TW: null },
   ]);
   assert.deepEqual(generated.map((entry: { traitAdd: unknown }) => entry.traitAdd), [
-    { JP: [{ ...conditional, trait: [2919] }], CN: [] },
-    { JP: [], CN: null },
-    { JP: null, CN: null },
+    { JP: [{ ...conditional, trait: [2919] }], CN: [], TW: null },
+    { JP: [], CN: null, TW: null },
+    { JP: null, CN: null, TW: null },
   ]);
 });

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from regions import REGION_SUFFIXES
+
 from .hashing import sha256_file
 from .json_utils import read_json_bytes, to_json_bytes, utc_timestamp
 from .models import FileEntry
@@ -11,8 +13,7 @@ ASSET_ROOTS = ("servants", "ces", "catalogs", "events", "icons", "mystic-codes",
 ASSET_EXTENSIONS = (".json", *IMAGE_EXTENSIONS)
 IGNORED_ASSET_NAMES = {".DS_Store"}
 RAW_JSON_NAMES = {
-    "servant-raw.json", "servant-cn-raw.json",
-    "craft-essence-raw.json", "craft-essence-cn-raw.json",
+    f"{kind}{suffix}-raw.json" for kind in ("servant", "craft-essence") for suffix in REGION_SUFFIXES
 }
 
 

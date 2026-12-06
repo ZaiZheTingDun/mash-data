@@ -1,3 +1,4 @@
+import { REGIONS, regionSuffix } from "../../shared/regions.ts";
 import { requireDataRoot } from "../../shared/data-paths.ts";
 import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -66,14 +67,11 @@ export async function collectAllSkillIconUrls(
   mysticCodesDir = MYSTIC_CODES_DIR,
   skillsDir = SKILLS_DIR,
 ): Promise<string[]> {
-  const groups = await Promise.all([
-    collectIconUrlsFromDir(servantsDir, "servant.json"),
-    collectIconUrlsFromDir(servantsDir, "servant-cn.json"),
-    collectIconUrlsFromDir(mysticCodesDir, "mystic-code.json"),
-    collectIconUrlsFromDir(mysticCodesDir, "mystic-code-cn.json"),
-    collectIconUrlsFromDir(skillsDir, "skill.json"),
-    collectIconUrlsFromDir(skillsDir, "skill_cn.json"),
-  ]);
+  const groups = await Promise.all(REGIONS.flatMap(region => [
+    collectIconUrlsFromDir(servantsDir, `servant${regionSuffix(region)}.json`),
+    collectIconUrlsFromDir(mysticCodesDir, `mystic-code${regionSuffix(region)}.json`),
+    collectIconUrlsFromDir(skillsDir, `skill${regionSuffix(region, "_")}.json`),
+  ]));
 
   const merged = new Set([...APPEND_ICON_URLS, ...groups.flat()]);
   return Array.from(merged).sort();

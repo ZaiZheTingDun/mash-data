@@ -1,3 +1,4 @@
+import { REGIONS, readRegions } from "../../shared/regions.ts";
 import { buildEventResources } from "../../shared/catalog-builders.ts";
 import { formatResourceJson } from "../../shared/resource-json.ts";
 import { requireDataRoot } from "../../shared/data-paths.ts";
@@ -18,7 +19,7 @@ function integer(value: unknown, minimum = 0): value is number {
 
 export function buildEventCatalog(indices: Record<Region, unknown>): EventCatalog {
   const regions = {} as Record<Region, CatalogEvent[]>;
-  for (const region of ["JP", "CN"] as const) {
+  for (const region of REGIONS) {
     const index = indices[region];
     if (!Array.isArray(index) || index.length === 0) throw new Error(`${region} event index is missing or empty`);
     const seen = new Set<number>();
@@ -48,12 +49,9 @@ export async function combineEvents(options: {
   output?: string;
 } = {}): Promise<EventCatalog> {
   const files = options.eventIndexFiles ?? EVENT_INDEX_FILES;
-  const catalog = buildEventCatalog({
-    JP: await readJson<unknown>(files.JP),
-    CN: await readJson<unknown>(files.CN),
-  });
+  const catalog = buildEventCatalog(await readRegions(region => readJson<unknown>(files[region])));
   await writeJsonAtomic(options.output ?? EVENTS_CATALOG_FILE, buildEventResources(catalog), { format: formatResourceJson });
-  console.log(`Combined events. JP=${catalog.regions.JP.length} CN=${catalog.regions.CN.length}`);
+  console.log(`Combined events. ${REGIONS.map(region => `${region}=${catalog.regions[region].length}`).join(" ")}`);
   return catalog;
 }
 
