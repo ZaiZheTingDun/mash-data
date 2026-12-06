@@ -1,7 +1,10 @@
 import "./setup-data-root.ts";
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import test from "node:test";
-import { buildServantVariants } from "../src/build-variants.js";
+import { buildAllServantVariants, buildServantVariants, type ServantVariants } from "../src/build-variants.js";
+import { readJson, writeJson } from "../src/fs-utils.js";
+import { SERVANTS_DIR } from "../src/paths.js";
 import { formConditions, npOnlyVariantServant } from "./fixtures/variant-servant.js";
 
 test("keeps visible ascension-overridden Noble Phantasm names in one skill variant", () => {
@@ -143,4 +146,47 @@ test("shared skills are inherited even when every form belongs to a special comp
   assert.equal(variants.length, 1);
   assert.deepEqual(variants[0]?.ids, [3, 4]);
   assert.deepEqual(variants[0]?.skills["1"], [{ id: 2570650, name: "Shared 1" }]);
+});
+
+test("TW Mash resolves battle forms missing from the costume profile via regional limit data", async (t) => {
+  const condition = (condNum: number) => ({ condType: "equipWithTargetCostume", condTargetId: 800100, condNum });
+  const source: Parameters<typeof buildServantVariants>[0] = {
+    id: 800100,
+    collectionNo: 1,
+    extraAssets: {
+      charaGraph: {
+        ascension: { "1": "base" },
+        costume: { "800140": "ortenaus", "800151": "ortenaus-alt", "800190": "paladin", "800200": "paladin-alt" },
+      },
+    },
+    profile: { costume: { "800140": { id: 12, battleCharaId: 800140 } } },
+    skills: [
+      { id: 460250, num: 3, name: "軟銀替身 D", skillSvts: [{ releaseConditions: [condition(12), condition(18)] }] },
+      { id: 2476450, num: 1, name: "榮光崇高的雪花之盾 B", skillSvts: [{ releaseConditions: [condition(17), condition(19)] }] },
+    ],
+    noblePhantasms: [
+      { id: 800197, num: 1, name: "構築希望的人理之盾", npSvts: [{ releaseConditions: [condition(19)] }] },
+      { id: 800198, num: 1, name: "Unavailable NP", npSvts: [{ releaseConditions: [condition(20)] }] },
+    ],
+  };
+  await writeJson(join(SERVANTS_DIR, "1", "servant-tw.json"), source);
+  const fetchLimitData = t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(url, "https://api.atlasacademy.io/raw/TW/servant/800100");
+    return Response.json({
+      mstSvtLimitAdd: [
+        { svtId: 800100, limitCount: 12, battleCharaId: 800151 },
+        { svtId: 800100, limitCount: 17, battleCharaId: 800190 },
+        { svtId: 800100, limitCount: 18, battleCharaId: 800151 },
+        { svtId: 800100, limitCount: 19, battleCharaId: 800200 },
+        { svtId: 800100, limitCount: 20, battleCharaId: 800210 },
+      ],
+    });
+  });
+
+  await buildAllServantVariants();
+  assert.equal(fetchLimitData.mock.callCount(), 1);
+  const { variants } = await readJson<ServantVariants>(join(SERVANTS_DIR, "1", "servant_variants_tw.json"));
+  assert.deepEqual(variants.map(({ ids }) => ids), [[1], [800140, 800151], [800190, 800200]]);
+  assert.deepEqual(variants[2]?.noblePhantasms, ["構築希望的人理之盾"]);
+  assert.deepEqual(variants[2]?.skills["1"], [{ id: 2476450, name: "榮光崇高的雪花之盾 B" }]);
 });

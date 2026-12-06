@@ -11,6 +11,12 @@ import type {
 const API_BASE = "https://api.atlasacademy.io";
 const ASSETS_BASE = "https://assets.atlasacademy.io";
 
+interface ServantLimitAdd {
+  svtId: number;
+  limitCount: number;
+  battleCharaId: number;
+}
+
 export async function fetchDataVersions(): Promise<AtlasDataVersions> {
   return fetchJson<AtlasDataVersions>(`${API_BASE}/info`, "data version info");
 }
@@ -28,6 +34,18 @@ export async function fetchServant(
 ): Promise<NiceServant> {
   const url = `${API_BASE}/nice/${region}/servant/${servantId}?lore=true`;
   return fetchJson<NiceServant>(url, `${region} servant ${servantId}`);
+}
+
+export async function fetchServantLimitAdds(
+  region: Region,
+  servantId: number,
+): Promise<ServantLimitAdd[]> {
+  const url = `${API_BASE}/raw/${region}/servant/${servantId}`;
+  const data = await fetchJson<{ mstSvtLimitAdd: ServantLimitAdd[] }>(
+    url,
+    `${region} servant ${servantId} limit data`,
+  );
+  return data.mstSvtLimitAdd;
 }
 
 export async function fetchSkill(
