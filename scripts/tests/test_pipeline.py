@@ -718,23 +718,37 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing referenced image"):
             validate_assets(self.root)
 
-    def test_taiwan_catalog_validation_accepts_regional_exports(self):
-        root = self.root / "assets/catalogs/tw"
-        write_json(root / "servants.json", [{"id": 100100, "collectionNo": 2, "nameTW": "阿爾托莉亞"}])
-        write_json(root / "servants/2.json", {"id": 100100})
-        write_json(root / "servants_variants.json", [{"id": 2, "variants": []}])
-        write_json(root / "craft_essences.json", [
-            {"id": 900100, "collectionNo": 1, "name": "禮裝", "regions": {"TW": {}}}])
-        write_json(root / "ces/1.json", {
+    def test_taiwan_details_use_shared_asset_directories_and_catalogs(self):
+        assets = self.root / "assets"
+        write_json(assets / "catalogs/servants.json", [
+            {"id": 100100, "collectionNo": 2, "nameJP": "アルトリア", "nameTW": "阿爾托莉亞"}])
+        write_json(assets / "servants/2/servant-tw.json", {"id": 100100})
+        write_json(assets / "catalogs/servants_variants_tw.json", [{"id": 2, "variants": []}])
+        write_json(assets / "servants/2/servant_variants_tw.json", {"id": 2, "variants": []})
+        write_json(assets / "catalogs/craft_essences.json", [
+            {"id": 900100, "collectionNo": 1, "collectionNoTW": 2, "name_tw": "禮裝", "regions": {"JP": {}, "CN": None, "TW": {}}}])
+        write_json(assets / "ces/2/craft-essence-tw.json", {
             "schemaVersion": 1, "id": 900100, "bondEquipOwner": None, "valentineEquipOwner": None,
             "bondBonuses": [], "qpBonuses": [], "eventBonuses": [], "events": [],
         })
-        write_json(root / "mystic-codes/1.json", {"id": 1, "name": "魔術禮裝"})
-        write_json(root / "event_items.json", {"items": [{"id": 1, "name": "道具", "icon": "icons/items/1.png"}]})
-        write_json(root / "events.json", {"events": [{"id": 1, "TW": {"startedAt": 3, "endedAt": 5}}]})
+        write_json(assets / "mystic-codes/1/mystic-code-tw.json", {"id": 1, "name": "魔術禮裝"})
+        write_json(assets / "catalogs/event_items.json", {"schemaVersion": 2, "items": [
+            {"id": 1, "type": "eventItem", "name": "道具", "nameCN": None, "nameTW": "道具",
+             "background": "gold", "icon": None, "iconTW": "icons/items/1.png", "twOnly": True}]})
+        dates = {"noticeAt": 0, "startedAt": 3, "endedAt": 5, "finishedAt": 6}
+        event = {"id": 1, "type": "eventQuest", "name": "活動", "nameCN": None, "warIds": [],
+                 "JP": None, "CN": None, "TW": dates}
+        write_json(assets / "catalogs/events.json", {"schemaVersion": 2, "events": [event]})
         validate_assets(self.root)
 
-        write_json(root / "events.json", {"events": [{"id": 1, "TW": {"startedAt": 5, "endedAt": 3}}]})
+        detail = assets / "servants/2/servant-tw.json"
+        detail.unlink()
+        with self.assertRaisesRegex(ValueError, "missing TW detail"):
+            validate_assets(self.root)
+        write_json(detail, {"id": 100100})
+
+        dates["startedAt"] = 6
+        write_json(assets / "catalogs/events.json", {"schemaVersion": 2, "events": [event]})
         with self.assertRaisesRegex(ValueError, "invalid TW event dates"):
             validate_assets(self.root)
 

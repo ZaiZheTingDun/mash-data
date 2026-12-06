@@ -17,57 +17,12 @@ from validate_command_codes import REGIONS, validate_command_codes
 
 APPEND_ICONS = ("skill_00301.png", "skill_00601.png", "skill_00300.png", "skill_00303.png", "skill_00613.png")
 CATALOG_NAMES = ("servants.json", "servants_variants.json", "servants_variants_cn.json", "craft_essences.json", "events.json", "event_items.json")
-TW_CATALOG_PREFIX = "catalogs/tw/"
-TW_CATALOG_NAMES = {
-    "servants.json",
-    "servants_variants.json",
-    "craft_essences.json",
-    "events.json",
-    "event_items.json",
-}
 COMMAND_CODE_CATALOGS = {f"catalogs/command-codes-{region}.json" for region in REGIONS}
 COMMAND_CODE_ICON_DIRS = tuple(f"icons/command-codes/{region}/" for region in REGIONS)
 
 
-def validate_taiwan_catalog(payload, name: str, entries) -> None:
-    key = {"events.json": "events", "event_items.json": "items"}.get(name)
-    if key is not None:
-        payload = payload.get(key) if isinstance(payload, dict) else None
-    if not isinstance(payload, list) or not payload:
-        raise ValueError(f"invalid TW catalog: {name}")
-    seen = set()
-    for row in payload:
-        if (not isinstance(row, dict) or type(row.get("id")) is not int
-                or row["id"] <= 0 or row["id"] in seen):
-            raise ValueError(f"invalid or duplicate TW catalog ID: {name}")
-        seen.add(row["id"])
-        if name == "events.json":
-            dates = row.get("TW")
-            if (not isinstance(dates, dict) or any(type(dates.get(field)) is not int or dates[field] < 0
-                    for field in ("startedAt", "endedAt")) or dates["startedAt"] > dates["endedAt"]):
-                raise ValueError("invalid TW event dates")
-        elif name == "event_items.json":
-            if (not isinstance(row.get("name"), str) or not row["name"].strip() or "icon" not in row
-                    or (row["icon"] is not None and (not isinstance(row["icon"], str)
-                        or not re.fullmatch(r"icons/items/[0-9]+\.png", row["icon"])))):
-                raise ValueError("invalid TW event item")
-        elif name == "servants_variants.json":
-            if not isinstance(row.get("variants"), list):
-                raise ValueError("invalid TW servant variants")
-        else:
-            collection_no = row.get("collectionNo")
-            group, name_field = ("servants", "nameTW") if name == "servants.json" else ("ces", "name")
-            if (type(collection_no) is not int or collection_no <= 0
-                    or not isinstance(row.get(name_field), str) or not row[name_field].strip()
-                    or f"{TW_CATALOG_PREFIX}{group}/{collection_no}.json" not in entries):
-                raise ValueError(f"invalid or missing TW {group} entry: {collection_no}")
-            if group == "ces" and (not isinstance(row.get("regions"), dict)
-                    or not isinstance(row["regions"].get("TW"), dict)):
-                raise ValueError(f"missing TW craft essence data: {collection_no}")
-
-
-def validate_catalog(payload, name: str, assets: Path, require_image) -> None:
-    array_catalogs = {"servants.json", "servants_variants.json", "servants_variants_cn.json", "craft_essences.json"}
+def validate_catalog(payload, name: str, assets: Path, require_image, entries) -> None:
+    array_catalogs = {"servants.json", "servants_variants.json", "servants_variants_cn.json", "servants_variants_tw.json", "craft_essences.json"}
     if name in array_catalogs:
         records = payload
     elif name in {"events.json", "event_items.json"}:
@@ -86,6 +41,26 @@ def validate_catalog(payload, name: str, assets: Path, require_image) -> None:
             raise ValueError(f"invalid or duplicate catalog ID: {name}")
         seen.add(record["id"])
         if name in array_catalogs:
+            tw_detail = None
+            if name == "servants_variants_tw.json":
+                if not isinstance(record.get("variants"), list):
+                    raise ValueError("invalid TW servant variants")
+                tw_detail = f"servants/{record['id']}/servant_variants_tw.json"
+            elif name == "servants.json" and "nameTW" in record:
+                if not isinstance(record["nameTW"], str) or not record["nameTW"].strip():
+                    raise ValueError("invalid TW servant name")
+                tw_detail = f"servants/{record.get('collectionNo')}/servant-tw.json"
+            elif name == "craft_essences.json" and "name_tw" in record:
+                regions = record.get("regions")
+                if (not isinstance(record["name_tw"], str) or not record["name_tw"].strip()
+                        or not isinstance(regions, dict) or not isinstance(regions.get("TW"), dict)):
+                    raise ValueError("invalid TW craft essence")
+                collection_no = record.get("collectionNoTW", record.get("collectionNo"))
+                if type(collection_no) is not int or collection_no <= 0:
+                    raise ValueError("invalid TW craft essence collection number")
+                tw_detail = f"ces/{collection_no}/craft-essence-tw.json"
+            if tw_detail is not None and tw_detail not in entries:
+                raise ValueError(f"missing TW detail: {tw_detail}")
             continue
         if (not isinstance(record.get("name"), str) or not record["name"].strip()
                 or "nameCN" not in record or (record["nameCN"] is not None and not isinstance(record["nameCN"], str))):
@@ -94,6 +69,14 @@ def validate_catalog(payload, name: str, assets: Path, require_image) -> None:
             if ("detail" in record or record.get("type") not in {"eventItem", "eventPoint", "boostItem", "dice", "eventPassiveSkillGiven"}
                     or not isinstance(record.get("background"), str) or not record["background"] or "icon" not in record):
                 raise ValueError("invalid merged event item")
+            if "nameTW" in record:
+                if (not isinstance(record["nameTW"], str) or not record["nameTW"].strip()
+                        or not isinstance(record.get("iconTW"), str)
+                        or not re.fullmatch(r"icons/items/[0-9]+\.png", record["iconTW"])):
+                    raise ValueError("invalid TW event item")
+                if record.get("twOnly") is True and record["icon"] is None:
+                    # An event item can still have a localized label without a bundled icon.
+                    continue
             if record["icon"] is None:
                 if (not isinstance(record.get("missingIcon"), str)
                         or not re.fullmatch(r"https://static\.atlasacademy\.io/JP/Items/[0-9]+\.png", record["missingIcon"])):
@@ -105,16 +88,19 @@ def validate_catalog(payload, name: str, assets: Path, require_image) -> None:
         else:
             if not isinstance(record.get("type"), str) or not isinstance(record.get("warIds"), list):
                 raise ValueError("invalid merged event metadata")
-            if all(record.get(region) is None for region in ("JP", "CN")):
+            if all(record.get(region) is None for region in ("JP", "CN", "TW")):
                 raise ValueError("merged event has no regional dates")
-            for region in ("JP", "CN"):
+            for region in ("JP", "CN", "TW"):
+                if region == "TW" and region not in record:
+                    continue
                 if region not in record:
                     raise ValueError(f"missing {region} event dates")
                 dates = record[region]
                 if dates is None:
                     continue
                 if (not isinstance(dates, dict) or any(type(dates.get(key)) is not int or dates[key] < 0
-                        for key in ("noticeAt", "startedAt", "endedAt", "finishedAt"))):
+                        for key in ("noticeAt", "startedAt", "endedAt", "finishedAt"))
+                        or (region == "TW" and dates["startedAt"] > dates["endedAt"])):
                     raise ValueError(f"invalid {region} event dates")
 
 
@@ -130,12 +116,6 @@ def validate_assets(root: Path) -> int:
     for name in CATALOG_NAMES:
         if f"catalogs/{name}" not in entries:
             raise ValueError(f"missing catalog: catalogs/{name}; run npm run catalogs:generate")
-    if any(entry.startswith(TW_CATALOG_PREFIX) for entry in entries):
-        for name in sorted(TW_CATALOG_NAMES):
-            if f"{TW_CATALOG_PREFIX}{name}" not in entries:
-                raise ValueError(f"missing TW catalog: {name}")
-        if not any(entry.startswith(f"{TW_CATALOG_PREFIX}mystic-codes/") for entry in entries):
-            raise ValueError("missing TW mystic codes")
 
     def require_image(path: Path) -> None:
         if path.relative_to(assets).as_posix() not in entries:
@@ -156,12 +136,8 @@ def validate_assets(root: Path) -> int:
                 image.load()
             continue
         payload = json.loads(path.read_text(encoding="utf-8"))
-        taiwan_path = entry.path.removeprefix(TW_CATALOG_PREFIX)
-        if taiwan_path != entry.path and taiwan_path in TW_CATALOG_NAMES:
-            validate_taiwan_catalog(payload, path.name, entries)
-            continue
-        if entry.path.startswith("catalogs/") and taiwan_path == entry.path:
-            validate_catalog(payload, path.name, assets, require_image)
+        if entry.path.startswith("catalogs/"):
+            validate_catalog(payload, path.name, assets, require_image, entries)
             continue
         if not isinstance(payload, dict):
             raise ValueError(f"asset JSON must contain an object: {entry.path}")
@@ -203,7 +179,7 @@ def validate_assets(root: Path) -> int:
                     for key, url in (group.get(section) or {}).items():
                         if url:
                             require_image(path.parent / f"{prefix}_{key}.png")
-        elif path.name in {"craft-essence.json", "craft-essence-cn.json"} or entry.path.startswith(f"{TW_CATALOG_PREFIX}ces/"):
+        elif path.name in {"craft-essence.json", "craft-essence-cn.json", "craft-essence-tw.json"}:
             required = {"bondEquipOwner", "valentineEquipOwner", "bondBonuses", "qpBonuses", "eventBonuses", "events"}
             if payload.get("schemaVersion") != 1 or not required.issubset(payload):
                 raise ValueError(f"craft essence requires raw migration: {entry.path}")

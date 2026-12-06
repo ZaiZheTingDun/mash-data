@@ -406,7 +406,10 @@ const servants: ResourceServant[] = [];
 const missingCn: number[] = [];
 for (const collectionNo of collectionNos) {
   const servantDir = resolve(servantsDir, String(collectionNo));
-  const jpServant = await readJson<ServantInput>(resolve(servantDir, "servant.json"));
+  const jpPath = resolve(servantDir, "servant.json");
+  const jpServant = await readJsonIfExists<ServantInput>(jpPath);
+  if (!jpServant && await readJsonIfExists<ServantInput>(resolve(servantDir, "servant-tw.json"))) continue;
+  if (!jpServant) throw new Error("Missing servant JSON: " + jpPath);
   const cnServant = await readJsonIfExists<ServantInput>(resolve(servantDir, "servant-cn.json"));
   if (!cnServant) missingCn.push(collectionNo);
   servants.push(buildEntry(jpServant, cnServant));

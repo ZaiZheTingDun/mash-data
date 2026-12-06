@@ -75,6 +75,7 @@ export async function combineCraftEssences(options: CombineCraftEssencesOptions 
     const jp = await load("JP");
     const cn = await load("CN");
     const ce = jp ?? cn;
+    if (!ce && await fileExists(join(cesDir, dir, "craft-essence-tw.json"))) continue;
     if (!ce) throw new Error(`[ce ${dir}] Missing full raw cache`);
     if (jp && cn && jp.id !== cn.id) throw new Error(`[ce ${dir}] JP/CN ID mismatch`);
     // Do not trust an old compact file after extractor changes.

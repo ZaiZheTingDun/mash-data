@@ -27,7 +27,8 @@
     "typecheck:scripts": "npm --prefix verification exec -- tsc -p tsconfig.json",
     "verify:catalogs": "npm --prefix verification run test:catalogs",
     "catalogs:generate-servants": "node scripts/generate-servants.ts",
-    "catalogs:generate": "npm run atlas:build-variants && npm run atlas:combine-variants && npm run atlas:combine-ces && npm run atlas:combine-events && npm run atlas:download-event-items && npm run catalogs:generate-servants"
+    "catalogs:merge-taiwan": "npm run atlas:download-taiwan -- --merge-only",
+    "catalogs:generate": "npm run atlas:build-variants && npm run atlas:combine-variants && npm run atlas:combine-ces && npm run atlas:combine-events && npm run atlas:download-event-items && npm run catalogs:generate-servants && npm run catalogs:merge-taiwan"
   },
   "type": "module",
   "engines": {
