@@ -1,3 +1,4 @@
+import { PRIMARY_REGION, REGIONS, readRegions } from "../../shared/regions.ts";
 import { buildEventItemResources } from "../../shared/catalog-builders.ts";
 import { formatResourceJson } from "../../shared/resource-json.ts";
 import { rename, rm, stat } from "node:fs/promises";
@@ -12,13 +13,15 @@ import type { Region } from "./types.js";
 import { EVENT_ITEM_TYPES, type EventItem, type EventItemsCatalog } from "../../shared/event-catalogs.ts";
 export { EVENT_ITEM_TYPES, type EventItem, type EventItemsCatalog } from "../../shared/event-catalogs.ts";
 
+const ITEM_ICON = new RegExp(String.raw`^https://static\.atlasacademy\.io/(?:${REGIONS.join("|")})/Items/([0-9]+\.png)$`);
+
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 export function buildEventItemsCatalog(indices: Record<Region, unknown>): EventItemsCatalog {
   const regions = {} as Record<Region, EventItem[]>;
-  for (const region of ["JP", "CN"] as const) {
+  for (const region of REGIONS) {
     const index = indices[region];
     if (!Array.isArray(index) || index.length === 0) throw new Error(`${region} item index is missing or empty`);
     const seen = new Set<number>();
@@ -28,7 +31,7 @@ export function buildEventItemsCatalog(indices: Record<Region, unknown>): EventI
       if (!(EVENT_ITEM_TYPES as readonly string[]).includes(value.type)) continue;
       // Use the image filename, not the item ID: reruns often reuse an older icon.
       const iconMatch = typeof value.icon === "string"
-        ? /^https:\/\/static\.atlasacademy\.io\/(?:JP|CN)\/Items\/([0-9]+\.png)$/.exec(value.icon)
+        ? ITEM_ICON.exec(value.icon)
         : null;
       if (typeof value.id !== "number" || !Number.isSafeInteger(value.id) || value.id <= 0 || seen.has(value.id)
         || typeof value.name !== "string" || !value.name.trim()
@@ -55,9 +58,18 @@ export async function downloadEventItems(options: {
   iconsDir?: string;
 } = {}): Promise<EventItemsCatalog> {
   const fetcher = options.fetcher ?? fetchItems;
-  const [JP, CN] = await Promise.all([fetcher("JP"), fetcher("CN")]);
-  const catalog = buildEventItemsCatalog({ JP, CN });
-  const filenames = [...new Set(Object.values(catalog.regions).flat().flatMap(item => item.icon ? [basename(item.icon)] : []))].sort();
+  const catalog = buildEventItemsCatalog(await readRegions(fetcher));
+  const sources = new Map<string, Set<Region>>();
+  for (const region of REGIONS) {
+    for (const { icon } of catalog.regions[region]) {
+      if (!icon) continue;
+      const filename = basename(icon);
+      const regions = sources.get(filename) ?? new Set<Region>([PRIMARY_REGION]);
+      regions.add(region);
+      sources.set(filename, regions);
+    }
+  }
+  const filenames = [...sources.keys()];
   const iconsDir = options.iconsDir ?? ITEM_ICONS_DIR;
   const downloader = options.downloader ?? downloadFile;
   await ensureDir(iconsDir);
@@ -77,18 +89,23 @@ export async function downloadEventItems(options: {
     const dest = join(iconsDir, filename);
     const temp = join(iconsDir, `.${filename}.${process.pid}.tmp`);
     try {
-      await downloader(`https://static.atlasacademy.io/JP/Items/${filename}`, temp);
-      if ((await stat(temp)).size === 0) throw new Error("Empty icon download");
-      await rename(temp, dest);
-      downloaded++;
-    } catch (error) {
-      if (error instanceof DownloadHttpError && error.status === 404) {
-        missing.add(filename);
-        console.warn(`[event-items] Atlas has no JP icon: ${filename}`);
-      } else {
-        failed++;
-        console.error(`[event-items] Failed ${filename}:`, error);
+      for (const region of sources.get(filename)!) {
+        try {
+          await downloader(`https://static.atlasacademy.io/${region}/Items/${filename}`, temp);
+          if ((await stat(temp)).size === 0) throw new Error("Empty icon download");
+          await rename(temp, dest);
+          downloaded++;
+          return;
+        } catch (error) {
+          if (!(error instanceof DownloadHttpError) || error.status !== 404) throw error;
+          await rm(temp, { force: true });
+        }
       }
+      missing.add(filename);
+      console.warn(`[event-items] Atlas has no icon: ${filename}`);
+    } catch (error) {
+      failed++;
+      console.error(`[event-items] Failed ${filename}:`, error);
     } finally {
       await rm(temp, { force: true });
     }
@@ -98,14 +115,14 @@ export async function downloadEventItems(options: {
   for (const items of Object.values(catalog.regions)) {
     for (const item of items) {
       if (item.icon && missing.has(basename(item.icon))) {
-        item.missingIcon = `https://static.atlasacademy.io/JP/Items/${basename(item.icon)}`;
+        item.missingIcon = `https://static.atlasacademy.io/${PRIMARY_REGION}/Items/${basename(item.icon)}`;
         item.icon = null;
       }
     }
   }
   // Only available images are referenced; upstream 404s stay explicit in metadata.
   await writeJsonAtomic(options.output ?? EVENT_ITEMS_FILE, buildEventItemResources(catalog), { format: formatResourceJson });
-  console.log(`Event items: JP=${catalog.regions.JP.length} CN=${catalog.regions.CN.length} icons=${filenames.length}`);
+  console.log(`Event items: ${REGIONS.map(region => `${region}=${catalog.regions[region].length}`).join(" ")} icons=${filenames.length}`);
   return catalog;
 }
 

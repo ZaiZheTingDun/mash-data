@@ -1,3 +1,4 @@
+import type { Region } from "../../shared/regions.ts";
 export interface NiceServantAssetGroup {
   ascension?: Record<string, string>;
   costume?: Record<string, string>;
@@ -132,7 +133,7 @@ export interface NiceMysticCode {
   [key: string]: unknown;
 }
 
-export type Region = "JP" | "CN";
+export type { Region } from "../../shared/regions.ts";
 
 export interface AtlasDataVersion {
   hash: string;

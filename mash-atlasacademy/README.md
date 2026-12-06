@@ -1,6 +1,6 @@
 # Atlas Academy 数据工具
 
-`mash-atlasacademy` 负责从 Atlas Academy 获取 FGO 日服（JP）和国服（CN）数据，维护本地缓存，并生成从者战斗形态与概念礼装汇总。当前主流程的上游数据来自 Atlas Academy。
+`mash-atlasacademy` 负责从 Atlas Academy 获取 FGO 日服（JP）、国服（CN）和繁体字服（TW）数据，维护本地缓存，并生成从者战斗形态与概念礼装汇总。当前主流程的上游数据来自 Atlas Academy。
 
 [返回项目首页](../README.md) · [更新与缓存策略](../docs/data-fetch-strategy.md) · [战斗形态数据格式](docs/servant-variants.md)
 
@@ -60,15 +60,15 @@ assets/
 ├── servants_variants.json
 ├── servants_variants_cn.json
 ├── events/
-│   ├── catalog.json                  # JP/CN 活动目录
-│   └── items.json                    # JP/CN 活动道具，共用日服图标
+│   ├── catalog.json                  # 各服活动目录
+│   └── items.json                    # 各服活动道具，共用日服图标
 ├── icons/items/                      # 按源文件名去重的活动道具图标
 └── craft_essences.json
 ```
 
 下载从者详情时使用 `lore=true`，以保留 `profile.costume` 等形态生成所需字段。完整响应保存在 raw 文件中，精简缓存用于后续生成和资源发布；raw 文件不进入资源包。
 
-JP 从者图片取自 `extraAssets.commands`、`faces` 和 `narrowFigure` 下的 `ascension` / `costume`。文件名后缀使用源字段的键：再临编号或灵衣 `battleCharaId`。礼装头像地址中的 `/Faces/` 会替换为 `/EquipFaces/`。CN 流程保存本地化 raw 和精简 JSON，复用 JP 图片。礼装数据格式、牵绊效果与归属字段见 [概念礼装数据](../docs/craft-essences.md)。
+JP 从者图片取自 `extraAssets.commands`、`faces` 和 `narrowFigure` 下的 `ascension` / `costume`。文件名后缀使用源字段的键：再临编号或灵衣 `battleCharaId`。礼装头像地址中的 `/Faces/` 会替换为 `/EquipFaces/`。其他地区保存本地化 raw 和精简 JSON，复用 JP 图片。礼装数据格式、牵绊效果与归属字段见 [概念礼装数据](../docs/craft-essences.md)。
 
 ## 命令参考
 
@@ -77,14 +77,14 @@ JP 从者图片取自 `extraAssets.commands`、`faces` 和 `narrowFigure` 下的
 | 子模块命令 | 行为 |
 | --- | --- |
 | `start` | 依次下载从者和概念礼装 |
-| `start:servants` | 更新 JP/CN 从者 JSON，补齐 JP 图片 |
-| `start:ces` | 增量刷新 JP/CN 礼装 raw，重建精简数据、缓存活动索引并补齐 JP 图片 |
+| `start:servants` | 更新 各服从者 JSON，补齐 JP 图片 |
+| `start:ces` | 增量刷新 各服礼装 raw，重建精简数据、缓存活动索引并补齐 JP 图片 |
 | `download:runtime-skills` | 递归下载 `script.SkillRankUp` 引用的完整技能数据 |
-| `build:variants` | 根据本地 JP/CN 缓存生成每位从者的静态形态 |
+| `build:variants` | 根据本地 各服缓存生成每位从者的静态形态 |
 | `combine:variants` | 汇总形态，并向对应槽位追加运行时技能 |
 | `combine:ces` | 从本地 raw 与活动索引重建精简礼装及汇总 |
-| `combine:events` | 从本地 JP/CN 活动索引生成活动目录 |
-| `download:event-items` | 刷新双服五类活动道具，补齐共用日服图标，见 [活动数据](../docs/events.md) |
+| `combine:events` | 从本地 各服活动索引生成活动目录 |
+| `download:event-items` | 刷新各服五类活动道具，补齐共用图标，见 [活动数据](../docs/events.md) |
 | `compact:servants` | 将旧缓存转换为 raw 与精简文件 |
 | `download:skill-icons` | 单独下载技能图标 |
 | `download:mystic-codes` | 单独下载魔术礼装数据与图片 |
@@ -111,7 +111,7 @@ node mash-atlasacademy/dist/mash-atlasacademy/src/index.js
 
 - 每次获取完整从者与礼装轻量列表。
 - 从者与礼装详情使用独立地区游标，根据版本与 Changes 增量刷新，缺失或损坏的 raw 会补齐。
-- JP/CN 游标分别在该地区计划内的从者 JSON 下载成功后推进。
+- 各服游标分别在该地区计划内的从者 JSON 下载成功后推进。
 - 图片按路径补缺；礼装精简数据每次从 raw 重建。
 - 技能切换依赖每次覆盖下载，形态与汇总基于缓存重新生成。
 

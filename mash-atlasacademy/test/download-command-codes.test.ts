@@ -21,6 +21,7 @@ function atlasRecord(region: Region, id: number, name: string) {
 const lists = {
   CN: [atlasRecord("CN", staleId, "将移除"), atlasRecord("CN", sharedId, "纹章：人类")],
   JP: [atlasRecord("JP", sharedId, "人間の紋章")],
+  TW: [atlasRecord("TW", sharedId, "紋章：人類")],
 };
 const fixture = {
   fetcher: async (region: Region) => lists[region],
@@ -40,6 +41,7 @@ test("keeps regional source bytes, sorts by internal ID, and replaces only compl
   await downloadCommandCodes(fixture);
   const cn = await snapshot("cn");
   const jp = await snapshot("jp");
+  assert.equal(JSON.parse((await snapshot("tw")).catalog)[0].name, "紋章：人類");
   assert.deepEqual(JSON.parse(cn.catalog), [
     { id: sharedId, collectionNo: 1, name: "纹章：人类" },
     { id: staleId, collectionNo: 2, name: "将移除" },
@@ -66,7 +68,7 @@ test("keeps regional source bytes, sorts by internal ID, and replaces only compl
   const update = {
     ...fixture,
     fetcher: async (region: Region) => region === "CN"
-      ? [atlasRecord("CN", sharedId, "更新名称")] : lists.JP,
+      ? [atlasRecord("CN", sharedId, "更新名称")] : lists[region],
   };
   await assert.rejects(downloadCommandCodes({
     ...update,

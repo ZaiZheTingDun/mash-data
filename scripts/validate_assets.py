@@ -12,17 +12,22 @@ from PIL import Image
 
 from assets_release.asset_state import scan_asset_entries
 from assets_release.base_builder import BaseBuilder
+from regions import REGIONS as ATLAS_REGIONS, REGION_SUFFIXES
 from validate_command_codes import REGIONS, validate_command_codes
 
 
 APPEND_ICONS = ("skill_00301.png", "skill_00601.png", "skill_00300.png", "skill_00303.png", "skill_00613.png")
-CATALOG_NAMES = ("servants.json", "servants_variants.json", "servants_variants_cn.json", "craft_essences.json", "events.json", "event_items.json")
+CATALOG_NAMES = ("servants.json", "servants_variants.json", "craft_essences.json", "events.json", "event_items.json")
+VARIANT_CATALOGS = {f"servants_variants{suffix.replace('-', '_')}.json" for suffix in REGION_SUFFIXES}
+CE_DETAILS = {f"craft-essence{suffix}.json" for suffix in REGION_SUFFIXES}
 COMMAND_CODE_CATALOGS = {f"catalogs/command-codes-{region}.json" for region in REGIONS}
 COMMAND_CODE_ICON_DIRS = tuple(f"icons/command-codes/{region}/" for region in REGIONS)
+LOCALIZED_NAMES = tuple(f"name{region}" for region in ATLAS_REGIONS[1:])
+MISSING_ITEM_ICON = re.compile(rf"https://static\.atlasacademy\.io/{ATLAS_REGIONS[0]}/Items/[0-9]+\.png")
 
 
 def validate_catalog(payload, name: str, assets: Path, require_image) -> None:
-    array_catalogs = {"servants.json", "servants_variants.json", "servants_variants_cn.json", "craft_essences.json"}
+    array_catalogs = {"servants.json", "craft_essences.json", *VARIANT_CATALOGS}
     if name in array_catalogs:
         records = payload
     elif name in {"events.json", "event_items.json"}:
@@ -42,8 +47,9 @@ def validate_catalog(payload, name: str, assets: Path, require_image) -> None:
         seen.add(record["id"])
         if name in array_catalogs:
             continue
+        localized_names = [record[key] for key in LOCALIZED_NAMES if key in record]
         if (not isinstance(record.get("name"), str) or not record["name"].strip()
-                or "nameCN" not in record or (record["nameCN"] is not None and not isinstance(record["nameCN"], str))):
+                or not localized_names or any(value is not None and not isinstance(value, str) for value in localized_names)):
             raise ValueError(f"invalid catalog names: {name}")
         if name == "event_items.json":
             if ("detail" in record or record.get("type") not in {"eventItem", "eventPoint", "boostItem", "dice", "eventPassiveSkillGiven"}
@@ -51,7 +57,7 @@ def validate_catalog(payload, name: str, assets: Path, require_image) -> None:
                 raise ValueError("invalid merged event item")
             if record["icon"] is None:
                 if (not isinstance(record.get("missingIcon"), str)
-                        or not re.fullmatch(r"https://static\.atlasacademy\.io/JP/Items/[0-9]+\.png", record["missingIcon"])):
+                        or not MISSING_ITEM_ICON.fullmatch(record["missingIcon"])):
                     raise ValueError("missing upstream icon URL for merged event item")
             elif isinstance(record["icon"], str) and re.fullmatch(r"icons/items/[0-9]+\.png", record["icon"]):
                 require_image(assets / record["icon"])
@@ -60,12 +66,12 @@ def validate_catalog(payload, name: str, assets: Path, require_image) -> None:
         else:
             if not isinstance(record.get("type"), str) or not isinstance(record.get("warIds"), list):
                 raise ValueError("invalid merged event metadata")
-            if all(record.get(region) is None for region in ("JP", "CN")):
+            if all(record.get(region) is None for region in ATLAS_REGIONS):
                 raise ValueError("merged event has no regional dates")
-            for region in ("JP", "CN"):
-                if region not in record:
+            for region in ATLAS_REGIONS:
+                if region not in record and (region == ATLAS_REGIONS[0] or f"name{region}" in record):
                     raise ValueError(f"missing {region} event dates")
-                dates = record[region]
+                dates = record.get(region)
                 if dates is None:
                     continue
                 if (not isinstance(dates, dict) or any(type(dates.get(key)) is not int or dates[key] < 0
@@ -82,7 +88,12 @@ def validate_assets(root: Path) -> int:
     for region in REGIONS:
         validate_command_codes(assets, region)
     entries = scan_asset_entries(root)
-    for name in CATALOG_NAMES:
+    published_variants = {
+        f"servants_variants{suffix.replace('-', '_')}.json"
+        for suffix in REGION_SUFFIXES
+        if any(path.startswith("servants/") and path.endswith(f"/servant{suffix}.json") for path in entries)
+    }
+    for name in (*CATALOG_NAMES, *sorted(published_variants)):
         if f"catalogs/{name}" not in entries:
             raise ValueError(f"missing catalog: catalogs/{name}; run npm run catalogs:generate")
 
@@ -112,10 +123,13 @@ def validate_assets(root: Path) -> int:
             raise ValueError(f"asset JSON must contain an object: {entry.path}")
         if entry.path == "events/items.json":
             regions = payload.get("regions")
-            if payload.get("schemaVersion") != 1 or not isinstance(regions, dict):
+            if (payload.get("schemaVersion") != 1 or not isinstance(regions, dict)
+                    or ATLAS_REGIONS[0] not in regions or any(region not in ATLAS_REGIONS for region in regions)):
                 raise ValueError("invalid event items catalog")
-            for region in ("JP", "CN"):
-                items = regions.get(region)
+            for region in ATLAS_REGIONS:
+                if region not in regions:
+                    continue
+                items = regions[region]
                 if not isinstance(items, list) or not items:
                     raise ValueError(f"missing {region} event items")
                 seen = set()
@@ -131,7 +145,7 @@ def validate_assets(root: Path) -> int:
                     seen.add(item["id"])
                     if item["icon"] is None:
                         if (not isinstance(item.get("missingIcon"), str)
-                                or not re.fullmatch(r"https://static\.atlasacademy\.io/JP/Items/[0-9]+\.png", item["missingIcon"])):
+                                or not MISSING_ITEM_ICON.fullmatch(item["missingIcon"])):
                             raise ValueError(f"missing upstream icon URL for {region} event item")
                     elif isinstance(item["icon"], str) and re.fullmatch(r"icons/items/[0-9]+\.png", item["icon"]):
                         require_image(assets / item["icon"])
@@ -148,7 +162,7 @@ def validate_assets(root: Path) -> int:
                     for key, url in (group.get(section) or {}).items():
                         if url:
                             require_image(path.parent / f"{prefix}_{key}.png")
-        elif path.name in {"craft-essence.json", "craft-essence-cn.json"}:
+        elif path.name in CE_DETAILS:
             required = {"bondEquipOwner", "valentineEquipOwner", "bondBonuses", "qpBonuses", "eventBonuses", "events"}
             if payload.get("schemaVersion") != 1 or not required.issubset(payload):
                 raise ValueError(f"craft essence requires raw migration: {entry.path}")

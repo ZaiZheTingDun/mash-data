@@ -1,3 +1,4 @@
+import { REGIONS, regionSuffix } from "../../shared/regions.ts";
 import "./setup-data-root.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -306,12 +307,12 @@ test("local cache repair restores the base cost and costume override without ref
   }
 });
 
-test("old JP/CN compact caches missing traits or names rebuild from raw without a network refresh", async (t) => {
+test("old regional compact caches missing traits or names rebuild from raw without a network refresh", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "mash-servant-traits-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "1"));
-  for (const region of ["JP", "CN"] as const) {
-    const stem = region === "JP" ? "servant" : "servant-cn";
+  for (const region of REGIONS) {
+    const stem = `servant${regionSuffix(region)}`;
     const compactPath = join(root, "1", `${stem}.json`);
     const raw = { ...servant(1), traits: [{ id: region === "JP" ? 304 : 203, name: "source name" }] };
     await writeFile(compactPath, JSON.stringify(compactServant(servant(1))));
@@ -405,6 +406,7 @@ test("writes the version state atomically", async () => {
   const versions: AtlasDataVersions = {
     JP: { hash: "aaaaaa", timestamp: 100 },
     CN: { hash: "bbbbbb", timestamp: 200 },
+    TW: { hash: "bbbbbb", timestamp: 200 },
   };
 
   await writeDataVersions(versions, path);
@@ -418,6 +420,7 @@ test("advances JP independently when CN JSON refresh fails", async () => {
   const oldVersions: AtlasDataVersions = {
     JP: { hash: "aaaaaa", timestamp: 100 },
     CN: { hash: "aaaaaa", timestamp: 100 },
+    TW: { hash: "aaaaaa", timestamp: 100 },
   };
   const info = JSON.parse(await fixture("info.json")) as AtlasDataVersions;
   const changes = await fixture("changes.log");
@@ -469,6 +472,7 @@ test("image failures fail the update while preserving the JSON cursor semantics"
   const versions: AtlasDataVersions = {
     JP: { hash: "cccccc", timestamp: 300 },
     CN: { hash: "cccccc", timestamp: 300 },
+    TW: { hash: "cccccc", timestamp: 300 },
   };
   await assert.rejects(downloadAllServants({
     dataVersionFile: versionPath,
@@ -492,6 +496,7 @@ test("unchanged hashes skip Changes but still repair a missing cache", async () 
   const versions: AtlasDataVersions = {
     JP: { hash: "cccccc", timestamp: 300 },
     CN: { hash: "cccccc", timestamp: 300 },
+    TW: { hash: "cccccc", timestamp: 300 },
   };
   await writeDataVersions(versions, versionPath);
   let changesCalls = 0;
@@ -531,7 +536,7 @@ test("unchanged hashes skip Changes but still repair a missing cache", async () 
   });
 
   assert.equal(changesCalls, 0);
-  assert.deepEqual(downloaded, ["JP", "CN"]);
+  assert.deepEqual(downloaded, REGIONS);
 });
 
 test("a missing version state forces every current servant JSON to refresh", async () => {
@@ -590,7 +595,7 @@ test("a missing version state forces every current servant JSON to refresh", asy
   });
 
   assert.equal(changesCalls, 0);
-  assert.equal(downloaded.length, 4);
+  assert.equal(downloaded.length, REGIONS.length * 2);
   assert.ok(downloaded.every((entry) => entry[2]));
   assert.equal(written.JP?.hash, "cccccc");
   assert.equal(written.CN?.hash, "cccccc");
@@ -600,6 +605,7 @@ test("does not download or advance when the target hash is absent from Changes",
   const oldVersions: AtlasDataVersions = {
     JP: { hash: "aaaaaa", timestamp: 100 },
     CN: { hash: "aaaaaa", timestamp: 100 },
+    TW: { hash: "aaaaaa", timestamp: 100 },
   };
   let downloads = 0;
   let writes = 0;
@@ -610,6 +616,7 @@ test("does not download or advance when the target hash is absent from Changes",
         fetchVersions: async () => ({
           JP: { hash: "eeeeee", timestamp: 500 },
           CN: { hash: "eeeeee", timestamp: 500 },
+          TW: { hash: "eeeeee", timestamp: 500 },
         }),
         fetchBasic: async () => [
           {
@@ -677,12 +684,12 @@ test("trait projections retain separate ascension/costume lists and all addition
   assert.throws(() => compactServant({ ...servant(1), ascensionAdd: { individuality: { ascension: { "3": null } } } }), /Invalid servant traits/);
 });
 
-test("named trait caches missing form overrides or additions are upgraded offline in JP and CN", async (t) => {
+test("named trait caches missing form overrides or additions are upgraded offline for every region", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "mash-servant-form-traits-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "1"));
-  for (const region of ["JP", "CN"] as const) {
-    const stem = region === "JP" ? "servant" : "servant-cn";
+  for (const region of REGIONS) {
+    const stem = `servant${regionSuffix(region)}`;
     const path = join(root, "1", `${stem}.json`);
     const old = { ...servant(1), traits: [{ id: 201, name: "attributeEarth" }] };
     const raw = {

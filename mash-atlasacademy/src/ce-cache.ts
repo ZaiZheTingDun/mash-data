@@ -1,3 +1,4 @@
+import { regionSuffix } from "../../shared/regions.ts";
 import { join } from "node:path";
 import { fetchCraftEssence } from "./api.js";
 import { compactCraftEssence, validateRawCraftEssence, type CompactCraftEssence } from "./compact-ce.js";
@@ -6,7 +7,7 @@ import { CES_DIR } from "./paths.js";
 import type { BasicEvent, NiceEquip, Region } from "./types.js";
 
 export function craftEssencePaths(region: Region, collectionNo: number, cesDir = CES_DIR) {
-  const stem = region === "JP" ? "craft-essence" : "craft-essence-cn";
+  const stem = `craft-essence${regionSuffix(region)}`;
   const dir = join(cesDir, String(collectionNo));
   return { compact: join(dir, `${stem}.json`), raw: join(dir, `${stem}-raw.json`) };
 }

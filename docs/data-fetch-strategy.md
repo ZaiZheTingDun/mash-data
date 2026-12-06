@@ -1,6 +1,6 @@
 # 数据获取与缓存策略
 
-本文说明 `mash-data` 从 Atlas Academy 拉取 JP/CN 数据时，哪些步骤会获取完整索引、哪些文件会按版本刷新，以及哪些结果只在本地重新生成。
+本文说明 `mash-data` 从 Atlas Academy 拉取日服（JP）、国服（CN）和繁体字服（TW）数据时，哪些步骤会获取完整索引、哪些文件会按版本刷新，以及哪些结果只在本地重新生成。
 
 [返回项目首页](../README.md) · [Atlas 数据工具](../mash-atlasacademy/README.md)
 
@@ -18,13 +18,13 @@
 
 | 数据 | 远端请求 | 本地判断 | 已有文件处理 |
 | --- | --- | --- | --- |
-| JP/CN 从者基础列表 | 每次获取完整 `basic_servant.json` | 用于确定当前 collection servant | 不单独落盘 |
-| JP/CN 从者详情 | 读取 `/info`，版本变化时读取 Changes | Changes 关联、本地缺失、raw 缺失或 JSON 损坏 | 完整响应写入 raw，另生成精简缓存 JSON |
+| 各服从者基础列表 | 每次获取完整 `basic_servant.json` | 用于确定当前 collection servant | 不单独落盘 |
+| 各服从者详情 | 读取 `/info`，版本变化时读取 Changes | Changes 关联、本地缺失、raw 缺失或 JSON 损坏 | 完整响应写入 raw，另生成精简缓存 JSON |
 | JP 从者图片 | 根据从者详情逐项处理 | 检查目标路径 | 已存在则跳过 |
-| JP/CN 礼装基础列表 | 每次获取完整 `basic_equip.json` | 遍历全部有效 `collectionNo` | 不单独落盘 |
-| JP/CN 礼装详情 | `/info` 与 Changes；详情使用 `nice/equip?lore=true` | 礼装/技能/函数/Buff 变化、raw 缺失或损坏 | 写入 raw，每次重建精简 JSON |
-| JP/CN 活动索引 | 每次获取 `basic_event.json` | 校验 ID 与名称 | 缓存至 `state/atlas-events-jp.json`、`atlas-events-cn.json`；本地生成 `assets/catalogs/events.json` |
-| JP/CN 活动道具 | 每次获取两服 `nice_item.json` | 收录五类道具、按图片文件名去重 | 刷新 `assets/catalogs/event_items.json`，只补齐日服图标；404 显式标记并在下次重试 |
+| 各服礼装基础列表 | 每次获取完整 `basic_equip.json` | 遍历全部有效 `collectionNo` | 不单独落盘 |
+| 各服礼装详情 | `/info` 与 Changes；详情使用 `nice/equip?lore=true` | 礼装/技能/函数/Buff 变化、raw 缺失或损坏 | 写入 raw，每次重建精简 JSON |
+| 各服活动索引 | 每次获取 `basic_event.json` | 校验 ID 与名称 | 缓存至 `state/atlas-events-<region>.json`；本地生成 `assets/catalogs/events.json` |
+| 各服活动道具 | 每次获取各服 `nice_item.json` | 收录五类道具、按图片文件名去重 | 刷新 `assets/catalogs/event_items.json`，优先补齐日服图标，缺失时尝试有该图标的其他地区；均为 404 时显式标记并在下次重试 |
 | JP 礼装图片 | 根据精简礼装的 `face` | 检查目标路径 | 已存在则跳过 |
 | runtime skill | 请求全部已发现的依赖 ID | 不用已有技能文件跳过请求 | 每次覆盖 |
 | variants、汇总和验证结果 | 不请求网络 | 扫描当前本地缓存 | 每次覆盖输出 |
@@ -39,22 +39,22 @@ data:atlas
   ├─ 增量刷新概念礼装 raw、重建精简数据并补齐图片
   ├─ 覆盖下载 runtime skill 依赖
   ├─ catalogs:generate
-  │   ├─ 全量重建并汇总 JP/CN variants
+  │   ├─ 全量重建并汇总 各服variants
   │   ├─ 从 raw 重建概念礼装精简数据与汇总
   │   ├─ 从本地活动索引生成合并后的活动汇总
-  │   ├─ 刷新 JP/CN 道具、补齐共用图标并生成道具汇总
+  │   ├─ 刷新 各服道具、补齐共用图标并生成道具汇总
   │   └─ 从本地详情生成从者汇总
   ├─ 运行形态完整度测试
   └─ 基于最新 catalogs 生成 verification 报告
 ```
 
-`assets/catalogs/` 的 JSON 统一按每条记录一行输出：从者、形态及礼装数组每项一行；活动和道具分别合并地区记录，输出 schemaVersion 2 的 `events` / `items` 数组，每项一行。道具去掉 `detail`，以 JP 元数据配合 `nameCN`；活动保留 `JP` / `CN` 时间及必要的地区覆写，详见[活动目录](events.md)。六个汇总随 `assets-json`、增量补丁和离线包发布。
+`assets/catalogs/` 的 JSON 统一按每条记录一行输出：从者、形态及礼装数组每项一行；活动和道具分别合并地区记录，输出 schemaVersion 2 的 `events` / `items` 数组，每项一行。道具去掉 `detail`，以 JP 元数据配合 `nameCN`；活动保留 `JP` / `CN` 时间及必要的地区覆写，详见[活动目录](events.md)。汇总随 `assets-json`、增量补丁和离线包发布。
 
-`catalogs:generate` 从源数据重建六份汇总，无需预先存在汇总文件。形态、礼装、活动和从者步骤读取本地缓存，活动道具步骤会从 Atlas Academy 刷新 JP/CN 元数据并补齐缺失图标。因此单独执行仍需已有从者详情、礼装 raw、活动索引和运行时技能依赖。它不读取旧汇总位置，也不清理旧文件。分析报告在全部汇总生成后读取 `assets/catalogs/`，各步骤输入见[数据检查与分析报告](../verification/README.md)。
+`catalogs:generate` 从源数据重建各类汇总，无需预先存在汇总文件。形态、礼装、活动和从者步骤读取本地缓存，活动道具步骤会从 Atlas Academy 刷新 各服元数据并补齐缺失图标。因此单独执行仍需已有从者详情、礼装 raw、活动索引和运行时技能依赖。它不读取旧汇总位置，也不清理旧文件。分析报告在全部汇总生成后读取 `assets/catalogs/`，各步骤输入见[数据检查与分析报告](../verification/README.md)。
 
 ## 从者版本游标
 
-JP 和 CN 的当前本地版本记录在：
+各服当前的本地版本记录在：
 
 ```text
 $MASH_DATA_ROOT/state/atlas-data-version.json
@@ -131,7 +131,7 @@ JP 从者的卡面、头像和窄图仍只检查目标文件是否存在：
 
 ## 概念礼装
 
-礼装与从者采用相同的数据分层，使用独立的 `state/atlas-ce-data-version.json` 保存 JP/CN 游标。首次迁移时重新获取完整 `nice/{region}/equip/{collectionNo}?lore=true`，已有 basic JSON 不会被当作 raw。
+礼装与从者采用相同的数据分层，使用独立的 `state/atlas-ce-data-version.json` 保存 各服游标。首次迁移时重新获取完整 `nice/{region}/equip/{collectionNo}?lore=true`，已有 basic JSON 不会被当作 raw。
 
 - 完整响应保存为 `craft-essence-raw.json` / `craft-essence-cn-raw.json`，仅保存在 private，不参与发布。
 - 每次运行都从 raw 生成 `craft-essence.json` / `craft-essence-cn.json`；精简文件缺失或格式升级不需要重新下载有效 raw。
@@ -144,7 +144,7 @@ JP 从者的卡面、头像和窄图仍只检查目标文件是否存在：
 
 ## runtime skill 与本地生成
 
-`atlas:download-runtime-skills` 每次扫描本地 JP/CN 从者 JSON，递归收集 `script.SkillRankUp`，并覆盖写入：
+`atlas:download-runtime-skills` 每次扫描本地 各服从者 JSON，递归收集 `script.SkillRankUp`，并覆盖写入：
 
 - `assets/skills/{skillId}/skill.json`
 - `assets/skills/{skillId}/skill_cn.json`
@@ -161,10 +161,10 @@ JP 从者的卡面、头像和窄图仍只检查目标文件是否存在：
 
 更新时应检查：
 
-1. JP/CN 从者日志中的 `failed` 是否为 `0`，以及 hash 是否成功推进。
+1. 各服从者日志中的 `failed` 是否为 `0`，以及 hash 是否成功推进。
 2. 图片和礼装下载阶段的失败计数。
 3. runtime skill 下载、variants 完整度测试和 verification 报告是否完成。
 
 子模块的 `download:skill-icons` 和 `download:mystic-codes` 不在根目录 `npm start` / `data:atlas` 主流程中，命令示例见 [Atlas 数据工具](../mash-atlasacademy/README.md)。
 
-[官方 Mash 数据更新 Action](pipelines.md) 会额外执行这两个命令，为官方数据包自动补齐资源；图标收集包含 JP/CN 从者、魔术礼装和 runtime skill。礼装、魔术礼装及图标下载出现失败时，命令也会返回失败，防止 CI 提交不完整的更新。
+[官方 Mash 数据更新 Action](pipelines.md) 会额外执行这两个命令，为官方数据包自动补齐资源；图标收集包含 各服从者、魔术礼装和 runtime skill。礼装、魔术礼装及图标下载出现失败时，命令也会返回失败，防止 CI 提交不完整的更新。

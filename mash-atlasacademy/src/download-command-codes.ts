@@ -1,3 +1,4 @@
+import { REGIONS } from "../../shared/regions.ts";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
@@ -84,7 +85,7 @@ export async function downloadCommandCodes(options: {
 } = {}): Promise<void> {
   const root = requireDataRoot();
   const failures: Error[] = [];
-  for (const region of ["CN", "JP"] as const) {
+  for (const region of REGIONS) {
     const server = region.toLowerCase();
     const icons = join(COMMAND_CODE_ICONS_DIR, server);
     const catalog = join(CATALOGS_DIR, `command-codes-${server}.json`);

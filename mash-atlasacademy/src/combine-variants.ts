@@ -1,11 +1,11 @@
+import { REGIONS, regionSuffix, type Region } from "../../shared/regions.ts";
 import { requireDataRoot } from "../../shared/data-paths.ts";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileExists, readJson, writeJsonAtomic } from "./fs-utils.js";
 import {
   SERVANTS_DIR,
-  SERVANTS_VARIANTS_CN_FILE,
-  SERVANTS_VARIANTS_FILE,
+  CATALOGS_DIR,
   SKILLS_DIR,
 } from "./paths.js";
 import type {
@@ -31,33 +31,17 @@ interface RuntimeSkillSource {
   };
 }
 
-interface CombineVariantTarget {
-  region: "JP" | "CN";
-  servantFile: string;
-  skillFile: "skill.json" | "skill_cn.json";
-  variantsFile: string;
-  outputFile: string;
-  label: string;
-}
-
-const COMBINE_TARGETS: CombineVariantTarget[] = [
-  {
-    region: "JP",
-    servantFile: "servant.json",
-    skillFile: "skill.json",
-    variantsFile: "servant_variants.json",
-    outputFile: SERVANTS_VARIANTS_FILE,
-    label: "JP",
-  },
-  {
-    region: "CN",
-    servantFile: "servant-cn.json",
-    skillFile: "skill_cn.json",
-    variantsFile: "servant_variants_cn.json",
-    outputFile: SERVANTS_VARIANTS_CN_FILE,
-    label: "CN",
-  },
-];
+const COMBINE_TARGETS = REGIONS.map(region => {
+  const variantsFile = `servant_variants${regionSuffix(region, "_")}.json`;
+  return {
+    region,
+    servantFile: `servant${regionSuffix(region)}.json`,
+    skillFile: `skill${regionSuffix(region, "_")}.json`,
+    variantsFile,
+    outputFile: join(CATALOGS_DIR, `servants_variants${regionSuffix(region, "_")}.json`),
+    label: region,
+  };
+});
 
 function cloneSkills(skills: SkillSlots): SkillSlots {
   return {
@@ -68,8 +52,8 @@ function cloneSkills(skills: SkillSlots): SkillSlots {
 }
 
 async function loadRuntimeSkills(
-  region: "JP" | "CN",
-  skillFile: "skill.json" | "skill_cn.json",
+  region: Region,
+  skillFile: string,
 ): Promise<Map<number, RuntimeSkillSource>> {
   if (!(await fileExists(SKILLS_DIR))) return new Map();
 

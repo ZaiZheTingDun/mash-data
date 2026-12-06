@@ -14,15 +14,16 @@ test("item resources merge by ID using JP metadata and CN names without descript
   const input = { schemaVersion: 1 as const, regions: {
     JP: [item(2, "JP 2"), { ...item(1, "JP 1"), icon: null, missingIcon: "https://static.atlasacademy.io/JP/Items/10.png" }],
     CN: [{ ...item(1, "CN 1"), background: "silver" }, item(3, "CN only")],
+    TW: [],
   } };
   const before = JSON.stringify(input);
   const result = buildEventItemResources(input);
   assert.equal(result.schemaVersion, 2);
   assert.deepEqual(result.items, [
-    { id: 1, type: "eventItem", name: "JP 1", nameCN: "CN 1", background: "gold", icon: null,
+    { id: 1, type: "eventItem", name: "JP 1", nameCN: "CN 1", nameTW: null, background: "gold", icon: null,
       missingIcon: "https://static.atlasacademy.io/JP/Items/10.png" },
-    { id: 2, type: "eventItem", name: "JP 2", nameCN: null, background: "gold", icon: "icons/items/10.png" },
-    { id: 3, type: "eventItem", name: "CN only", nameCN: "CN only", background: "gold", icon: "icons/items/10.png" },
+    { id: 2, type: "eventItem", name: "JP 2", nameCN: null, nameTW: null, background: "gold", icon: "icons/items/10.png" },
+    { id: 3, type: "eventItem", name: "CN only", nameCN: "CN only", nameTW: null, background: "gold", icon: "icons/items/10.png" },
   ]);
   assert.equal(JSON.stringify(input), before);
 });
@@ -31,15 +32,17 @@ test("event resources preserve regional dates, CN-only events and differing meta
   const input = { schemaVersion: 1 as const, regions: {
     JP: [event(2, "JP only"), event(1, "JP")],
     CN: [{ ...event(1, "CN"), type: "loginCampaignStrict", startedAt: 100, warIds: [] }, event(3, "CN only")],
+    TW: [],
   } };
   const before = JSON.stringify(input);
   const result = buildEventResources(input);
   assert.equal(result.schemaVersion, 2);
   assert.deepEqual(result.events.map(({ id }) => id), [1, 2, 3]);
   assert.deepEqual(result.events[0], {
-    id: 1, type: "eventQuest", name: "JP", nameCN: "CN", warIds: [9001],
+    id: 1, type: "eventQuest", name: "JP", nameCN: "CN", nameTW: null, warIds: [9001],
     JP: { noticeAt: 0, startedAt: 10, endedAt: 20, finishedAt: 30 },
     CN: { noticeAt: 0, startedAt: 100, endedAt: 20, finishedAt: 30, type: "loginCampaignStrict", warIds: [] },
+    TW: null,
   });
   assert.equal(result.events[1]?.nameCN, null);
   assert.equal(result.events[1]?.CN, null);

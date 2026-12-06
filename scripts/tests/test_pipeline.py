@@ -24,6 +24,7 @@ from pipeline_release import prepare, publish
 from record_data_update import git, record_update, render_summary, resource_counts
 from release import fetch_r2_object
 from sync_release_manifest import sync_manifest
+from regions import REGION_SUFFIXES
 from validate_assets import APPEND_ICONS, validate_assets
 
 
@@ -163,8 +164,9 @@ class PipelineTests(unittest.TestCase):
 
     def test_raw_caches_are_excluded_from_all_packages_states_and_publication(self):
         raw_paths = [
-            "servants/1/servant-raw.json", "servants/1/servant-cn-raw.json",
-            "ces/1/craft-essence-raw.json", "ces/1/craft-essence-cn-raw.json",
+            f"{directory}/1/{stem}{suffix}-raw.json"
+            for directory, stem in (("servants", "servant"), ("ces", "craft-essence"))
+            for suffix in REGION_SUFFIXES
         ]
         for name in raw_paths:
             # Invalid JSON also proves release validation never reads private raw.

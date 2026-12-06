@@ -1,3 +1,4 @@
+import { REGIONS, regionSuffix } from "../../shared/regions.ts";
 import { basename, dirname, join } from "node:path";
 import { fetchCraftEssence, fetchServant } from "./api.js";
 import {
@@ -74,7 +75,7 @@ export async function downloadServantJson(
   const servantDir = join(SERVANTS_DIR, String(servantId));
   const jsonPath = join(
     servantDir,
-    region === "JP" ? "servant.json" : `servant-${region.toLowerCase()}.json`,
+    `servant${regionSuffix(region)}.json`,
   );
 
   await ensureDir(servantDir);
@@ -96,8 +97,9 @@ export interface LoadServantOptions {
 
 export function rawServantJsonPath(jsonPath: string): string {
   const fileName = basename(jsonPath);
-  if (fileName === "servant-cn.json") return join(dirname(jsonPath), "servant-cn-raw.json");
-  if (fileName === "servant.json") return join(dirname(jsonPath), "servant-raw.json");
+  if (REGIONS.some(region => fileName === `servant${regionSuffix(region)}.json`)) {
+    return join(dirname(jsonPath), fileName.replace(/\.json$/, "-raw.json"));
+  }
   throw new Error(`Unsupported servant JSON path: ${jsonPath}`);
 }
 

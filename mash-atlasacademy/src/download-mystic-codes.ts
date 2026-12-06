@@ -1,3 +1,4 @@
+import { PRIMARY_REGION, REGIONS, regionSuffix } from "../../shared/regions.ts";
 import { requireDataRoot } from "../../shared/data-paths.ts";
 import { join } from "node:path";
 import { downloadFile, ensureDir, fileExists, writeJson } from "./fs-utils.js";
@@ -82,12 +83,12 @@ async function downloadMysticCodeJP(
   return downloadCount > 0 ? "downloaded" : "skipped";
 }
 
-async function saveMysticCodeCN(
-  mc: NiceMysticCode,
+async function saveLocalizedMysticCode(
+  mc: NiceMysticCode, region: Region,
 ): Promise<"downloaded" | "skipped"> {
-  const label = `CN mystic-code ${mc.id}`;
+  const label = `${region} mystic-code ${mc.id}`;
   const dir = join(MYSTIC_CODES_DIR, String(mc.id));
-  const jsonPath = join(dir, "mystic-code-cn.json");
+  const jsonPath = join(dir, `mystic-code${regionSuffix(region)}.json`);
 
   if (await fileExists(jsonPath)) {
     return "skipped";
@@ -95,56 +96,29 @@ async function saveMysticCodeCN(
 
   await ensureDir(dir);
   await writeJson(jsonPath, mc);
-  console.log(`[${label}] Wrote mystic-code-cn.json`);
+  console.log(`[${label}] Wrote ${jsonPath}`);
   return "downloaded";
 }
 
 async function downloadAllMysticCodes(): Promise<void> {
-  const jpCodes = await fetchAllMysticCodes("JP");
-  console.log(`Found ${jpCodes.length} JP mystic codes.`);
-
-  let downloaded = 0;
-  let skipped = 0;
-  let failed = 0;
-
-  for (const mc of jpCodes) {
-    try {
-      const result = await downloadMysticCodeJP(mc);
-      if (result === "downloaded") downloaded += 1;
-      else skipped += 1;
-    } catch (err) {
-      failed += 1;
-      console.error(`[mystic-code ${mc.id}] Failed:`, err);
+  for (const region of REGIONS) {
+    const codes = await fetchAllMysticCodes(region);
+    console.log(`Found ${codes.length} ${region} mystic codes.`);
+    const counts = { downloaded: 0, skipped: 0, failed: 0 };
+    for (const code of codes) {
+      try {
+        const result = region === PRIMARY_REGION
+          ? await downloadMysticCodeJP(code)
+          : await saveLocalizedMysticCode(code, region);
+        counts[result]++;
+      } catch (error) {
+        counts.failed++;
+        console.error(`[${region} mystic-code ${code.id}] Failed:`, error);
+      }
     }
+    console.log(`${region} mystic codes done.`, counts);
+    if (counts.failed) throw new Error(`${counts.failed} ${region} mystic code downloads failed`);
   }
-
-  console.log(
-    `JP mystic codes done. downloaded=${downloaded} skipped=${skipped} failed=${failed}`,
-  );
-  if (failed > 0) throw new Error(`${failed} JP mystic code downloads failed`);
-
-  const cnCodes = await fetchAllMysticCodes("CN");
-  console.log(`Found ${cnCodes.length} CN mystic codes.`);
-
-  downloaded = 0;
-  skipped = 0;
-  failed = 0;
-
-  for (const mc of cnCodes) {
-    try {
-      const result = await saveMysticCodeCN(mc);
-      if (result === "downloaded") downloaded += 1;
-      else skipped += 1;
-    } catch (err) {
-      failed += 1;
-      console.error(`[CN mystic-code ${mc.id}] Failed:`, err);
-    }
-  }
-
-  console.log(
-    `CN mystic codes done. downloaded=${downloaded} skipped=${skipped} failed=${failed}`,
-  );
-  if (failed > 0) throw new Error(`${failed} CN mystic code downloads failed`);
 }
 
 const isMain = import.meta.url === `file://${process.argv[1]}`;

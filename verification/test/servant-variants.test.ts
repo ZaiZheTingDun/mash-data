@@ -1,3 +1,4 @@
+import { REGIONS, regionSuffix, type Region } from "../../shared/regions.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -40,28 +41,20 @@ interface ServantVariants {
 }
 
 interface RegionTarget {
-  region: "JP" | "CN";
+  region: Region;
   variantsFile: string;
   servantFile: string;
-  skillFile: "skill.json" | "skill_cn.json";
+  skillFile: string;
 }
 
 const repoRoot = requireDataRoot();
 const slotKeys: SlotKey[] = ["1", "2", "3"];
-const targets: RegionTarget[] = [
-  {
-    region: "JP",
-    variantsFile: "assets/catalogs/servants_variants.json",
-    servantFile: "servant.json",
-    skillFile: "skill.json",
-  },
-  {
-    region: "CN",
-    variantsFile: "assets/catalogs/servants_variants_cn.json",
-    servantFile: "servant-cn.json",
-    skillFile: "skill_cn.json",
-  },
-];
+const targets: RegionTarget[] = REGIONS.map(region => ({
+  region,
+  variantsFile: `assets/catalogs/servants_variants${regionSuffix(region, "_")}.json`,
+  servantFile: `servant${regionSuffix(region)}.json`,
+  skillFile: `skill${regionSuffix(region, "_")}.json`,
+}));
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
