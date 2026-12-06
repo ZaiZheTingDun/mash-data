@@ -1,7 +1,8 @@
-import { REGIONS, regionSuffix } from "../../shared/regions.ts";
+import { REGIONS, regionSuffix, type Region } from "../../shared/regions.ts";
 import { requireDataRoot } from "../../shared/data-paths.ts";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { fetchServantLimitAdds } from "./api.js";
 import { fileExists, readJson, writeJson } from "./fs-utils.js";
 import { SERVANTS_DIR } from "./paths.js";
 import type { NiceServant } from "./types.js";
@@ -108,7 +109,7 @@ function collectEquipReqs(
 
 function resolveRequirementIds(
   requirementIds: Iterable<number>,
-  costumeIdToBattleCharaId: Map<number, number>,
+  costumeIdToBattleCharaId: ReadonlyMap<number, number>,
   ascensionKeys: number[],
   ascensionRequirementIds: Set<number>,
 ): Set<number> {
@@ -143,9 +144,52 @@ function ascensionVariantId(limitCount: number): number | undefined {
   return undefined;
 }
 
+function profileCostumeIds(data: RawServant): Map<number, number> {
+  const ids = new Map<number, number>();
+  for (const [battleCharaIdStr, costume] of Object.entries(data.profile?.costume ?? {})) {
+    const battleCharaId = Number(battleCharaIdStr);
+    if (Number.isInteger(battleCharaId) && Number.isInteger(costume?.id)) {
+      ids.set(costume.id, battleCharaId);
+    }
+  }
+  return ids;
+}
+
+async function loadCostumeIds(data: RawServant, region: Region): Promise<Map<number, number>> {
+  const ids = profileCostumeIds(data);
+  const costumeAssets = data.extraAssets?.charaGraph?.costume ?? {};
+  if (Object.keys(costumeAssets).length === 0) return ids;
+
+  const conditions = [
+    ...(data.skills ?? []).flatMap((skill) => skill.skillSvts ?? []),
+    ...(data.noblePhantasms ?? []).flatMap((np) => np.npSvts ?? []),
+  ].map((svt) => svt.releaseConditions?.filter((condition) => condition.condTargetId === data.id));
+  const requiredIds = collectEquipReqs(conditions);
+  for (const id of Object.keys(data.ascensionAdd?.overWriteTDName?.costume ?? {})) {
+    requiredIds.add(Number(id));
+  }
+  const missingIds = new Set(
+    [...requiredIds].filter((id) =>
+      Number.isInteger(id) && id > 0 && ascensionVariantId(id) === undefined && !ids.has(id),
+    ),
+  );
+  if (missingIds.size === 0) return ids;
+
+  // Atlas can expose battle forms in the assets and limit table without a costume profile.
+  for (const { svtId, limitCount, battleCharaId } of await fetchServantLimitAdds(region, data.id)) {
+    if (svtId !== data.id || !Object.hasOwn(costumeAssets, battleCharaId) || !missingIds.has(limitCount)) continue;
+    ids.set(limitCount, battleCharaId);
+    missingIds.delete(limitCount);
+  }
+  if (missingIds.size > 0) {
+    console.warn(`[${region} servant ${data.collectionNo}] No costume battle form for limit counts ${[...missingIds].join(", ")}`);
+  }
+  return ids;
+}
+
 function visibleNpNameOverrides(
   data: RawServant,
-  costumeIdToBattleCharaId: Map<number, number>,
+  costumeIdToBattleCharaId: ReadonlyMap<number, number>,
 ): Map<string, Set<number>> {
   const names = data.ascensionAdd?.overWriteTDName;
   const result = new Map<string, Set<number>>();
@@ -213,7 +257,10 @@ class UnionFind {
   }
 }
 
-export function buildServantVariants(data: RawServant): ServantVariants {
+export function buildServantVariants(
+  data: RawServant,
+  costumeIdToBattleCharaId: ReadonlyMap<number, number> = profileCostumeIds(data),
+): ServantVariants {
   const collectionNo = data.collectionNo;
 
   const ascensionKeys = Object.keys(data.extraAssets?.charaGraph?.ascension ?? {})
@@ -225,14 +272,6 @@ export function buildServantVariants(data: RawServant): ServantVariants {
     .filter((n) => Number.isInteger(n))
     .sort((a, b) => a - b);
 
-  const costumeIdToBattleCharaId = new Map<number, number>();
-  for (const [battleCharaIdStr, costume] of Object.entries(data.profile?.costume ?? {})) {
-    const battleCharaId = Number(battleCharaIdStr);
-    if (!Number.isInteger(battleCharaId)) continue;
-    if (costume && typeof costume.id === "number") {
-      costumeIdToBattleCharaId.set(costume.id, battleCharaId);
-    }
-  }
   const npNameOverrides = visibleNpNameOverrides(data, costumeIdToBattleCharaId);
 
   const skills = (data.skills ?? []).filter((s) =>
@@ -357,17 +396,19 @@ export function buildServantVariants(data: RawServant): ServantVariants {
     }
   }
 
-  const overridingFormIds = new Set<number>();
-  for (const comp of components.values()) {
-    for (const id of resolveRequirementIds(
-      comp,
-      costumeIdToBattleCharaId,
-      ascensionKeys,
-      ascensionRequirementIds,
-    )) {
-      overridingFormIds.add(id);
-    }
-  }
+  const orderedComponents = [...components.values()]
+    .map((requirements) => {
+      const ids = [...resolveRequirementIds(
+        requirements,
+        costumeIdToBattleCharaId,
+        ascensionKeys,
+        ascensionRequirementIds,
+      )].sort((a, b) => a - b);
+      return { requirements, ids };
+    })
+    .filter(({ ids }) => ids.length > 0)
+    .sort((a, b) => a.ids[0]! - b.ids[0]!);
+  const overridingFormIds = new Set(orderedComponents.flatMap(({ ids }) => ids));
 
   const variants: ServantVariant[] = [];
 
@@ -402,36 +443,7 @@ export function buildServantVariants(data: RawServant): ServantVariants {
     variants.push({ ids: defaultIds, noblePhantasms: npNames, skills: sharedSlots });
   }
 
-  const orderedComponents = [...components.values()].sort((a, b) => {
-    const minA = Math.min(
-      ...resolveRequirementIds(
-        a,
-        costumeIdToBattleCharaId,
-        ascensionKeys,
-        ascensionRequirementIds,
-      ),
-    );
-    const minB = Math.min(
-      ...resolveRequirementIds(
-        b,
-        costumeIdToBattleCharaId,
-        ascensionKeys,
-        ascensionRequirementIds,
-      ),
-    );
-    return minA - minB;
-  });
-
-  for (const comp of orderedComponents) {
-    const ids = [
-      ...resolveRequirementIds(
-        comp,
-        costumeIdToBattleCharaId,
-        ascensionKeys,
-        ascensionRequirementIds,
-      ),
-    ].sort((a, b) => a - b);
-
+  for (const { requirements: comp, ids } of orderedComponents) {
     const slots = emptySlots();
     const seenSkill = new Set<number>();
     for (const skill of skills) {
@@ -470,7 +482,7 @@ export function buildServantVariants(data: RawServant): ServantVariants {
 const BUILD_TARGETS = REGIONS.map(region => ({
   servantFile: `servant${regionSuffix(region)}.json`,
   variantsFile: `servant_variants${regionSuffix(region, "_")}.json`,
-  label: region,
+  region,
 }));
 
 export async function buildAllServantVariants(): Promise<void> {
@@ -495,21 +507,23 @@ export async function buildAllServantVariants(): Promise<void> {
       }
       try {
         const data = await readJson<RawServant>(jsonPath);
-        const variants = buildServantVariants(data);
+        const costumeIds = await loadCostumeIds(data, target.region);
+        const variants = buildServantVariants(data, costumeIds);
         await writeJson(outPath, variants);
         written += 1;
       } catch (err) {
         failed += 1;
         console.error(
-          `[${target.label} servant ${dir}] Failed to build variants:`,
+          `[${target.region} servant ${dir}] Failed to build variants:`,
           err,
         );
       }
     }
 
     console.log(
-      `${target.label} variants build done. written=${written} skipped=${skipped} failed=${failed}`,
+      `${target.region} variants build done. written=${written} skipped=${skipped} failed=${failed}`,
     );
+    if (failed > 0) throw new Error(`${target.region}: failed to build variants for ${failed} servants`);
   }
 }
 
