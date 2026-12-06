@@ -18,6 +18,7 @@ const ROOT_FIELDS = [
   "className",
   "type",
   "rarity",
+  "cost",
   "attribute",
   "gender",
 ] as const;
@@ -213,7 +214,7 @@ function compactTraitAdditions(value: unknown): ServantTraitAddition[] | undefin
 function compactAscensionAdd(value: unknown): JsonRecord | undefined {
   if (!isRecord(value)) return undefined;
   const result: JsonRecord = {};
-  for (const field of ["overWriteTDName", "overWriteTDRuby", "overWriteServantName"]) {
+  for (const field of ["overWriteTDName", "overWriteTDRuby", "overWriteServantName", "overwriteCost"]) {
     const overrides = value[field];
     if (!isRecord(overrides)) continue;
     result[field] = pick(overrides, ["ascension", "costume"]);
@@ -252,16 +253,20 @@ export function compactServant(value: NiceServant): NiceServant {
   return result as NiceServant;
 }
 
-export function hasCurrentServantTraits(cached: NiceServant, raw: NiceServant): boolean {
-  const rawAscensionAdd = isRecord(raw.ascensionAdd) ? raw.ascensionAdd : {};
+export function hasCurrentServantCatalogFields(cached: NiceServant, raw: NiceServant): boolean {
+  const rawAscensionAdd = compactAscensionAdd(raw.ascensionAdd);
   const cachedAscensionAdd = isRecord(cached.ascensionAdd) ? cached.ascensionAdd : {};
   return JSON.stringify({
+    cost: cached.cost,
+    overwriteCost: cachedAscensionAdd.overwriteCost,
     traits: cached.traits,
     individuality: cachedAscensionAdd.individuality,
     traitAdd: cached.traitAdd,
   }) === JSON.stringify({
+    cost: raw.cost,
+    overwriteCost: rawAscensionAdd?.overwriteCost,
     traits: compactTraits(raw.traits),
-    individuality: compactTraitOverrides(rawAscensionAdd.individuality),
+    individuality: rawAscensionAdd?.individuality,
     traitAdd: compactTraitAdditions(raw.traitAdd),
   });
 }

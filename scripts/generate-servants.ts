@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { requireDataRoot } from "../shared/data-paths.ts";
 import { formatResourceJson } from "../shared/resource-json.ts";
-import type { ServantTrait, ServantTraitAddition, ServantTraitOverrides } from "../mash-atlasacademy/src/types.ts";
+import type { Region, ServantCostOverrides, ServantTrait, ServantTraitAddition, ServantTraitOverrides } from "../mash-atlasacademy/src/types.ts";
 
 interface NameOverrides {
   ascension?: Record<string, unknown>;
@@ -25,12 +25,14 @@ interface ServantInput {
   className?: unknown;
   type?: string;
   rarity: number;
+  cost?: number;
   traits?: ServantTrait[];
   traitAdd?: ServantTraitAddition[];
   noblePhantasms?: NoblePhantasmInput[];
   profile?: { costume?: Record<string, { id: number }> };
   ascensionAdd?: {
     individuality?: ServantTraitOverrides;
+    overwriteCost?: ServantCostOverrides;
     overWriteTDName?: NameOverrides;
     overWriteTDRuby?: NameOverrides;
     overWriteServantName?: NameOverrides;
@@ -68,6 +70,8 @@ interface ResourceServant {
   className: string;
   type?: string;
   rarity: number;
+  cost?: number;
+  costOverrides?: Partial<Record<Region, ServantCostOverrides>>;
   traits: { JP: number[] | null; CN: number[] | null };
   traitOverrides: { JP: ResourceTraitOverrides | null; CN: ResourceTraitOverrides | null };
   traitAdd: { JP: ResourceTraitAddition[] | null; CN: ResourceTraitAddition[] | null };
@@ -354,6 +358,36 @@ function resourceTraitAdditions(additions: ServantTraitAddition[] | undefined): 
   return additions?.map((addition) => ({ ...addition, trait: resourceTraits(addition.trait) ?? [] })) ?? null;
 }
 
+function resourceCostOverrides(servant: ServantInput | undefined): ServantCostOverrides | undefined {
+  const overrides = servant?.ascensionAdd?.overwriteCost;
+  if (!overrides) return undefined;
+
+  const result: ServantCostOverrides = {};
+  if (overrides.ascension && Object.keys(overrides.ascension).length) {
+    result.ascension = overrides.ascension;
+  }
+  // Atlas keys costume overrides by limit count. Catalog variants use battleCharaId.
+  const costume: Record<string, number> = {};
+  for (const [battleCharaId, form] of Object.entries(servant?.profile?.costume ?? {})) {
+    const cost = overrides.costume?.[form.id];
+    if (cost !== undefined) costume[battleCharaId] = cost;
+  }
+  if (Object.keys(costume).length) result.costume = costume;
+  return Object.keys(result).length ? result : undefined;
+}
+
+async function withCostFromRaw(servant: ServantInput, rawPath: string): Promise<ServantInput> {
+  // Catalog generation can run before the download step upgrades old compact files.
+  if (servant.cost !== undefined) return servant;
+  const raw = await readJsonIfExists<ServantInput>(rawPath);
+  if (!raw) return servant;
+  return {
+    ...servant,
+    cost: raw.cost,
+    ascensionAdd: { ...servant.ascensionAdd, overwriteCost: raw.ascensionAdd?.overwriteCost },
+  };
+}
+
 function buildEntry(jpServant: ServantInput, cnServant: ServantInput | undefined): ResourceServant {
   const collectionNo = jpServant.collectionNo;
   const id = jpServant.id;
@@ -363,6 +397,8 @@ function buildEntry(jpServant: ServantInput, cnServant: ServantInput | undefined
   const rarity = Number.isInteger(jpServant.rarity) ? jpServant.rarity : 0;
   const traitsJP = resourceTraits(jpServant.traits);
   const traitsCN = resourceTraits(cnServant?.traits);
+  const costOverridesJP = resourceCostOverrides(jpServant);
+  const costOverridesCN = resourceCostOverrides(cnServant);
   const nps = buildNoblePhantasms(jpServant, cnServant);
   const overWriteServantNames = buildOverWriteServantNames(
     jpServant,
@@ -378,6 +414,10 @@ function buildEntry(jpServant: ServantInput, cnServant: ServantInput | undefined
     className,
     type: jpServant.type,
     rarity,
+    cost: jpServant.cost,
+    ...(costOverridesJP || costOverridesCN ? {
+      costOverrides: { JP: costOverridesJP, CN: costOverridesCN },
+    } : {}),
     traits: { JP: traitsJP, CN: traitsCN },
     traitOverrides: {
       JP: resourceTraitOverrides(jpServant.ascensionAdd?.individuality),
@@ -409,7 +449,10 @@ for (const collectionNo of collectionNos) {
   const jpServant = await readJson<ServantInput>(resolve(servantDir, "servant.json"));
   const cnServant = await readJsonIfExists<ServantInput>(resolve(servantDir, "servant-cn.json"));
   if (!cnServant) missingCn.push(collectionNo);
-  servants.push(buildEntry(jpServant, cnServant));
+  servants.push(buildEntry(
+    await withCostFromRaw(jpServant, resolve(servantDir, "servant-raw.json")),
+    cnServant && await withCostFromRaw(cnServant, resolve(servantDir, "servant-cn-raw.json")),
+  ));
 }
 
 await mkdir(dirname(outputPath), { recursive: true });

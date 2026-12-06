@@ -20,14 +20,28 @@ test("catalogs:generate creates all six catalogs from source data without existi
   const root = await mkdtemp(join(tmpdir(), "mash-catalog-command-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const region of ["JP", "CN"]) {
-    const servantName = region === "JP" ? "servant.json" : "servant-cn.json";
-    await writeJson(join(root, "assets/servants/1", servantName), {
-      id: 100, collectionNo: 1, name: `${region} servant`, rarity: 5, skills: [], noblePhantasms: [],
+    const servantStem = region === "JP" ? "servant" : "servant-cn";
+    const servant = {
+      id: 800100, collectionNo: 1, name: `${region} servant`, rarity: 4, skills: [], noblePhantasms: [],
+      profile: { costume: {
+        "800140": { id: 12 },
+        "800190": { id: 17 },
+        "800200": { id: 19 },
+        ...(region === "JP" ? { "800210": { id: 20 } } : {}),
+      } },
       extraAssets: { charaGraph: { ascension: { "1": "face" } } },
+    };
+    await writeJson(join(root, "assets/servants/1", `${servantStem}.json`), servant);
+    await writeJson(join(root, "assets/servants/1", `${servantStem}-raw.json`), {
+      ...servant,
+      cost: 0,
+      ascensionAdd: { overwriteCost: { ascension: {}, costume: {
+        "17": 16, "19": 16, ...(region === "JP" ? { "20": 16 } : {}),
+      } } },
     });
     const ceName = region === "JP" ? "craft-essence-raw.json" : "craft-essence-cn-raw.json";
     await writeJson(join(root, "assets/ces/1", ceName), {
-      id: 200, collectionNo: 1, name: `${region} CE`, rarity: 5, skills: [], profile: {}, extraAssets: {},
+      id: 200, collectionNo: 1, name: `${region} CE`, rarity: 5, cost: 12, skills: [], profile: {}, extraAssets: {},
     });
     await writeJson(join(root, `state/atlas-events-${region.toLowerCase()}.json`), [{
       id: 10, type: "eventQuest", name: `${region} event`, noticeAt: 0,
@@ -68,11 +82,19 @@ test("catalogs:generate creates all six catalogs from source data without existi
     assert.equal(text.split("\n").filter((line) => /^\s*\{"/.test(line)).length, 1, name);
   }
   assert.equal(outputs["servants.json"][0].nameCN, "CN servant");
+  assert.equal(outputs["servants.json"][0].cost, 0);
+  assert.deepEqual(outputs["servants.json"][0].costOverrides, {
+    JP: { costume: { "800190": 16, "800200": 16, "800210": 16 } },
+    CN: { costume: { "800190": 16, "800200": 16 } },
+  });
   for (const name of ["servants_variants.json", "servants_variants_cn.json"]) {
     assert.equal(outputs[name][0].id, 1);
     assert.deepEqual(outputs[name][0].variants[0].ids, [1]);
   }
   assert.equal(outputs["craft_essences.json"][0].name_cn, "CN CE");
+  assert.equal(outputs["craft_essences.json"][0].cost, 12);
+  const compactCe = JSON.parse(await readFile(join(root, "assets/ces/1/craft-essence-cn.json"), "utf8"));
+  assert.equal(compactCe.cost, 12);
   assert.equal(outputs["events.json"].events[0].CN.startedAt, 10);
   assert.equal(outputs["event_items.json"].items[0].nameCN, "CN item");
   assert.equal(outputs["event_items.json"].items[0].detail, undefined);

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { fileExists, readJson, writeJsonAtomic } from "./fs-utils.js";
 import { DATA_VERSION_FILE, SERVANTS_DIR } from "./paths.js";
-import { hasCurrentServantTraits } from "./compact-servant.js";
+import { hasCurrentServantCatalogFields } from "./compact-servant.js";
 import type {
   AtlasChangeEntity,
   AtlasChangeRecord,
@@ -228,8 +228,8 @@ export async function inspectServantCache(
         invalid.add(collectionNo);
         continue;
       }
-      if (!hasCurrentServantTraits(data, raw)) {
-        // Rebuild all trait projections locally, including form overrides and conditions.
+      if (!hasCurrentServantCatalogFields(data, raw)) {
+        // Rebuild outdated catalog fields from the existing raw cache.
         missing.add(collectionNo);
         continue;
       }
