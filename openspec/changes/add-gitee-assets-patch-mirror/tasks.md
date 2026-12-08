@@ -27,4 +27,4 @@
 - 已确认 GitHub 仓库配置了 `GITEE_RELEASE_TOKEN`。同步 workflow 合入 `main` 后，可验证首批正式补传、线上重跑复用和自动发布后触发。
 - 2026-12-08，合并提交 `e6cc08f` 上的 Gitee workflow 已启用。核对了 Mash v0.37.0 的内置清单，v18 到 v24 的六段记录与 R2 正式清单一致。匿名下载六个 R2 原包，大小和 SHA-256 全部通过；六个 Gitee 正式地址均返回 HTTP 404。
 - [目标 v19 的 Actions 运行](https://github.com/ZaiZheTingDun/mash-data/actions/runs/48051543128) 首次执行和重跑均在读取 `mash.xiaotongx.com/mash/assets/latest.json` 时收到 HTTP 403，未进入 Gitee 上传。Cloudflare Security Events 在 12:37:31 和 12:38:14（CET）记录了同一主机、路径和时间的 `Bot Fight Mode` / `Managed Challenge`。
-- 首批正式补传和线上复用待配置 `assets-gitee-sync` 的 R2 只读凭证并部署 S3 API 读取后验证。PR #20 合并后尚无正式 R2 发布运行，自动同步和私有仓库回写的联合结果也待验证。
+- 首批正式补传和线上复用待配置 `assets-r2-read` 的 R2 只读凭证后验证。PR #20 合并后尚无正式 R2 发布运行，自动同步和私有仓库回写的联合结果也待验证。

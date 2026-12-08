@@ -76,7 +76,7 @@ class GiteeWorkflowTests(unittest.TestCase):
         self.assertEqual(list(SYNC["jobs"]), ["sync"])
         job = SYNC["jobs"]["sync"]
         self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
-        self.assertEqual(job["environment"], "assets-gitee-sync")
+        self.assertEqual(job["environment"], "assets-r2-read")
         self.assertEqual(job["concurrency"]["group"], "mash-assets-gitee-v${{ inputs.target_version }}")
         self.assertEqual(job["concurrency"]["cancel-in-progress"], "false")
         commands = [step["run"] for step in job["steps"] if "run" in step]

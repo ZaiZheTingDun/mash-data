@@ -89,7 +89,7 @@ R2 发布与 Git push 不能原子完成。回写推送失败时，线上版本�
 
 在 `mash-data` 的 **Settings → Secrets and variables → Actions** 添加 repository secret `GITEE_RELEASE_TOKEN`。使用有权在 `xiaotongx/mash-app` 创建 Release 和上传附件的 Gitee 账号签发令牌。只有 Gitee 同步步骤使用该凭证，公开回读走匿名请求。
 
-在 **Settings → Environments** 创建 `assets-gitee-sync`，部署分支限制为 `main`。手动补跑和自动同步均使用该环境。配置目标桶的 **Object Read only** R2 S3 凭证，以及与 `assets-release` 相同的存储位置。
+在 **Settings → Environments** 创建 `assets-r2-read`，部署分支限制为 `main`。需要读取正式素材的任务可以共用该环境，包括 Gitee 手动补跑和自动同步。配置目标桶的 **Object Read only** R2 S3 凭证，以及与 `assets-release` 相同的存储位置。
 
 | 类型 | 名称 | 用途 |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ gh workflow run assets-gitee-sync.yml --ref main -f target_version=24
 
 同名附件校验一致时直接复用，确认缺失时补传。发现同名内容冲突时 job 失败并保留原附件。附件已存在但匿名下载失败时先检查公开访问，再按目标版本补跑。Gitee 失败会单列在 job 和 summary 中，R2 已发布结果以及 private 回写状态可在各自 job 中查看。
 
-停用 Gitee 时，从正式发布 workflow 移除 Gitee 调用并禁用手动 workflow。永久移除时可一并清理 Gitee 实现、对应测试、`assets-gitee-sync` 环境和 `GITEE_RELEASE_TOKEN`。已公开的附件可继续保留。
+停用 Gitee 时，从正式发布 workflow 移除 Gitee 调用并禁用手动 workflow。永久移除时可一并清理 Gitee 实现、对应测试和 `GITEE_RELEASE_TOKEN`。已公开的附件可继续保留。
 
 ## 官方发布环境配置
 
