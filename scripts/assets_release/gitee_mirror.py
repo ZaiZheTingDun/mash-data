@@ -72,6 +72,9 @@ class GiteeMirror:
             if error.status == 404:
                 return None
             raise
+        # Gitee can return HTTP 200 with JSON null for a missing Release.
+        if release is None:
+            return None
         return self._release_id(release, tag)
 
     def _create_release(self, tag: str) -> int:
