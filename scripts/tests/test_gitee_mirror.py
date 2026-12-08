@@ -32,6 +32,7 @@ class GiteeMirrorTests(unittest.TestCase):
         self.public_time = 0
         self.public_ready_after = 0
         self.lookup_status = 404
+        self.lookup_body = None
         self.enterContext(patch.object(gitee_mirror.subprocess, "run", side_effect=self.api))
         self.enterContext(patch.object(patch_mirror, "read_published_patch", return_value=self.route))
         self.enterContext(patch.object(patch_mirror, "download_public", side_effect=self.download))
@@ -46,7 +47,7 @@ class GiteeMirrorTests(unittest.TestCase):
         self.assertIn("Authorization: Bearer test-secret\n", options["input"])
         self.calls.append((method, resource))
         if (method, resource) == ("GET", RELEASE_LOOKUP):
-            status, body = (200, self.release) if self.release else (self.lookup_status, {})
+            status, body = (200, self.release) if self.release else (self.lookup_status, self.lookup_body)
         elif (method, resource) == ("POST", "/releases"):
             payload = json.loads(command[command.index("--json") + 1])
             self.assertEqual(payload["tag_name"], TAG)
@@ -83,11 +84,26 @@ class GiteeMirrorTests(unittest.TestCase):
         return [call for call in self.calls if call[0] != "GET"]
 
     def test_creates_release_uploads_and_verifies_exact_public_url(self):
-        result = patch_mirror.sync_patch(23, self.mirror, self.store)
-        self.assertIs(result.outcome, patch_mirror.UploadOutcome.UPLOADED)
-        self.assertEqual(result.url, PUBLIC_URL)
-        self.assertEqual(self.payload, ZIP)
-        self.assertEqual(self.writes(), [("POST", "/releases"), ("POST", ATTACHMENTS)])
+        for status in (200, 404):
+            with self.subTest(status=status):
+                self.lookup_status = status
+                self.release = None
+                self.payload = None
+                self.calls.clear()
+                result = patch_mirror.sync_patch(23, self.mirror, self.store)
+                self.assertIs(result.outcome, patch_mirror.UploadOutcome.UPLOADED)
+                self.assertEqual(result.url, PUBLIC_URL)
+                self.assertEqual(self.payload, ZIP)
+                self.assertEqual(self.writes(), [("POST", "/releases"), ("POST", ATTACHMENTS)])
+
+    def test_invalid_release_response_does_not_trigger_creation(self):
+        self.lookup_status = 200
+        for body in ({}, {"tag_name": "other-tag", "id": 123}):
+            with self.subTest(body=body):
+                self.lookup_body = body
+                with self.assertRaisesRegex(RuntimeError, f"Gitee Release response does not match {TAG}"):
+                    patch_mirror.sync_patch(23, self.mirror, self.store)
+                self.assertEqual(self.writes(), [])
 
     def test_missing_attachment_is_added_and_rerun_reuses_it(self):
         self.release = RELEASE
