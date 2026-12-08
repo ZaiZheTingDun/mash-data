@@ -24,7 +24,7 @@
 
 复用 `R2Store`，用只读凭证读取 `latest.json`、其指向的正式清单和 `manifests/manifest-v<to>.json`。确认 `latest.json` 的版本和清单路径相符，目标版本清单的 `latest` 等于输入版本。目标版本清单中须有唯一一条 `to` 等于输入版本的记录，其 `from`、`to`、`file`、`size` 和 `sha256` 须与当前正式清单中的补丁条目一致。路径只接受 `patches/v<from>-to-v<to>.zip`，版本对来自清单，允许 `from` 与 `to` 相差多个版本。
 
-版本化清单和 ZIP 会在切换 `latest.json` 之前写入。通过正式清单确认同一补丁，可排除上传了一半或跳过的发布。自动同步与手动补跑使用 `assets-gitee-sync` 环境的只读凭证读取同一 R2 原包，避免公开 CDN 的 Bot Fight Mode 质询和 runner 之间传递构建产物。
+版本化清单和 ZIP 会在切换 `latest.json` 之前写入。通过正式清单确认同一补丁，可排除上传了一半或跳过的发布。自动同步与手动补跑使用 `assets-r2-read` 环境的只读凭证读取同一 R2 原包，避免公开 CDN 的 Bot Fight Mode 质询和 runner 之间传递构建产物。
 
 从该固定路径下载原包到临时文件，复用 `scripts/assets_release/r2.py` 的 `verify_file` 核对完整性。渠道上传直接读取已校验的临时文件，任务结束时清理临时文件。渠道唯一可上传的载荷为这份 ZIP。
 
@@ -50,7 +50,7 @@ Gitee 实现负责 `assets-v<to>` 标签与固定附件 URL。通过 Gitee OpenA
 
 ## Migration Plan
 
-1. 配置 GitHub Actions 中的 Gitee 令牌和 `assets-gitee-sync` 环境的 R2 只读凭证，启用同步 workflow。
+1. 配置 GitHub Actions 中的 Gitee 令牌和 `assets-r2-read` 环境的 R2 只读凭证，启用同步 workflow。
 2. 选取交付该功能的 Mash 版本对应的内置 `assets-manifest.json`，以 `assetsVersion` 和 `manualImport.patches` 确认需要的连续链。当前已核对的客户端目标为 v24，首批手动入口依次输入 `19`、`20`、`21`、`22`、`23` 和 `24`，每次等待结果后再提交下一段。
 3. 探索阶段已从 R2 公开入口逐段校验这六个原包，合计 35,346,219 字节。Gitee 的历史测试附件 `mirror-test-a6b0faa0/v21-to-v22.zip` 匿名回读与原包一致，当次检查的六个正式地址均返回 404。首次真实同步后逐段核对正式地址，并复跑一次已存在的目标确认幂等。
 4. 需要暂停 Gitee 时停用它的手动入口和自动调用，保留已公开的附件。后续恢复时按所需目标版本补齐。永久移除时同步清理对应实现和凭证配置。
