@@ -52,6 +52,7 @@ class GiteeWorkflowTests(unittest.TestCase):
         self.assertEqual(gitee["if"], "needs.release.result == 'success' && needs.release.outputs.patch_version != ''")
         self.assertEqual(gitee["with"], {"target_version": "${{ needs.release.outputs.patch_version }}"})
         self.assertEqual(gitee["uses"], "./.github/workflows/assets-gitee-sync.yml")
+        self.assertEqual(gitee["secrets"], {"GITEE_RELEASE_TOKEN": "${{ secrets.GITEE_RELEASE_TOKEN }}"})
 
     def test_release_and_writeback_do_not_depend_on_gitee(self):
         configured = RELEASE["jobs"]
@@ -75,10 +76,18 @@ class GiteeWorkflowTests(unittest.TestCase):
         self.assertEqual(list(SYNC["jobs"]), ["sync"])
         job = SYNC["jobs"]["sync"]
         self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
+        self.assertEqual(job["environment"], "assets-gitee-sync")
         self.assertEqual(job["concurrency"]["group"], "mash-assets-gitee-v${{ inputs.target_version }}")
         self.assertEqual(job["concurrency"]["cancel-in-progress"], "false")
         commands = [step["run"] for step in job["steps"] if "run" in step]
         self.assertEqual(commands, ['python scripts/sync_gitee_patch.py --target-version "$TARGET_VERSION"'])
-        self.assertEqual(job["steps"][-1]["env"]["GITEE_RELEASE_TOKEN"], "${{ secrets.GITEE_RELEASE_TOKEN }}")
+        sync_env = job["steps"][-1]["env"]
+        self.assertEqual(sync_env["GITEE_RELEASE_TOKEN"], "${{ secrets.GITEE_RELEASE_TOKEN }}")
+        self.assertEqual(sync_env["AWS_ACCESS_KEY_ID"], "${{ secrets.R2_READ_ACCESS_KEY_ID }}")
+        self.assertEqual(sync_env["AWS_SECRET_ACCESS_KEY"], "${{ secrets.R2_READ_SECRET_ACCESS_KEY }}")
+        self.assertEqual(sync_env["AWS_PROFILE"], "")
+        for secret in ("R2_READ_ACCESS_KEY_ID", "R2_READ_SECRET_ACCESS_KEY"):
+            self.assertEqual(SYNC["on"]["workflow_call"]["secrets"][secret]["required"], "false")
         self.assertNotIn("PRIVATE_DATA", str(job))
-        self.assertNotIn("AWS_", str(job))
+        self.assertNotIn("secrets.R2_ACCESS_KEY_ID", str(job))
+        self.assertNotIn("secrets.R2_SECRET_ACCESS_KEY", str(job))

@@ -4,9 +4,9 @@ import json
 import subprocess
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from test_patch_mirror import ROOT, ROUTE, ZIP
+from test_patch_mirror import ROUTE, ZIP
 
 from assets_release import gitee_mirror, patch_mirror
 
@@ -22,6 +22,8 @@ class GiteeMirrorTests(unittest.TestCase):
     def setUp(self):
         self.mirror = gitee_mirror.GiteeMirror("test-secret")
         self.route = patch_mirror.PublishedPatch(21, 23, ROUTE["file"], ROUTE["size"], ROUTE["sha256"])
+        self.store = Mock(spec=patch_mirror.R2Store)
+        self.store.download.side_effect = lambda key, target: target.write_bytes(ZIP)
         self.release = None
         self.payload = None
         self.calls = []
@@ -69,13 +71,10 @@ class GiteeMirrorTests(unittest.TestCase):
         return subprocess.CompletedProcess(command, 0, f"{json.dumps(body)}\n{status}", "")
 
     def download(self, url, target):
-        if url == ROOT + self.route.file:
-            target.write_bytes(ZIP)
-        else:
-            self.assertEqual(url, PUBLIC_URL)
-            if self.public_time < self.public_ready_after:
-                raise patch_mirror.PublicDownloadError("HTTP 404")
-            target.write_bytes(self.payload)
+        self.assertEqual(url, PUBLIC_URL)
+        if self.public_time < self.public_ready_after:
+            raise patch_mirror.PublicDownloadError("HTTP 404")
+        target.write_bytes(self.payload)
 
     def advance_time(self, seconds):
         self.public_time += seconds
@@ -84,7 +83,7 @@ class GiteeMirrorTests(unittest.TestCase):
         return [call for call in self.calls if call[0] != "GET"]
 
     def test_creates_release_uploads_and_verifies_exact_public_url(self):
-        result = patch_mirror.sync_patch(23, self.mirror, ROOT)
+        result = patch_mirror.sync_patch(23, self.mirror, self.store)
         self.assertIs(result.outcome, patch_mirror.UploadOutcome.UPLOADED)
         self.assertEqual(result.url, PUBLIC_URL)
         self.assertEqual(self.payload, ZIP)
@@ -92,15 +91,17 @@ class GiteeMirrorTests(unittest.TestCase):
 
     def test_missing_attachment_is_added_and_rerun_reuses_it(self):
         self.release = RELEASE
-        self.assertIs(patch_mirror.sync_patch(23, self.mirror, ROOT).outcome, patch_mirror.UploadOutcome.UPLOADED)
-        self.assertIs(patch_mirror.sync_patch(23, self.mirror, ROOT).outcome, patch_mirror.UploadOutcome.REUSED)
+        uploaded = patch_mirror.sync_patch(23, self.mirror, self.store)
+        reused = patch_mirror.sync_patch(23, self.mirror, self.store)
+        self.assertIs(uploaded.outcome, patch_mirror.UploadOutcome.UPLOADED)
+        self.assertIs(reused.outcome, patch_mirror.UploadOutcome.REUSED)
         self.assertEqual(self.writes(), [("POST", ATTACHMENTS)])
 
     def test_conflicting_attachment_is_preserved(self):
         self.release = RELEASE
         self.payload = ZIP + b"!"
         with self.assertRaises(patch_mirror.MirrorConflict):
-            patch_mirror.sync_patch(23, self.mirror, ROOT)
+            patch_mirror.sync_patch(23, self.mirror, self.store)
         self.assertEqual(self.payload, ZIP + b"!")
         self.assertEqual(self.writes(), [])
 
@@ -108,7 +109,7 @@ class GiteeMirrorTests(unittest.TestCase):
         self.uncertain_create = True
         self.uncertain_upload = True
         self.public_ready_after = 10
-        result = patch_mirror.sync_patch(23, self.mirror, ROOT)
+        result = patch_mirror.sync_patch(23, self.mirror, self.store)
         self.assertIs(result.outcome, patch_mirror.UploadOutcome.UNCONFIRMED)
         self.assertEqual(result.url, PUBLIC_URL)
         self.assertEqual(self.payload, ZIP)
@@ -125,13 +126,13 @@ class GiteeMirrorTests(unittest.TestCase):
 
         with patch.object(patch_mirror, "download_public", side_effect=conflicting_readback):
             with self.assertRaises(patch_mirror.MirrorConflict):
-                patch_mirror.sync_patch(23, self.mirror, ROOT)
+                patch_mirror.sync_patch(23, self.mirror, self.store)
         self.assertEqual(self.writes(), [("POST", ATTACHMENTS)])
 
     def test_forbidden_api_lookup_is_not_treated_as_missing(self):
         self.lookup_status = 403
         with self.assertRaisesRegex(gitee_mirror.GiteeAPIError, "HTTP 403"):
-            patch_mirror.sync_patch(23, self.mirror, ROOT)
+            patch_mirror.sync_patch(23, self.mirror, self.store)
         self.assertEqual(self.writes(), [])
 
     def test_duplicate_name_across_pages_stops_the_sync(self):

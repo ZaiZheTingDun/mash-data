@@ -67,11 +67,14 @@ class R2Store:
                 raise ValueError(f"{key} must contain a JSON object")
             return payload, metadata["ETag"]
 
+    def download(self, key: str, target: Path) -> None:
+        self.call("get-object", key, str(target))
+
     def verify(self, key: str, entry: dict) -> None:
         # Read from the authenticated S3 endpoint, never a potentially stale CDN.
         with tempfile.TemporaryDirectory(prefix="mash-r2-") as temp:
             target = Path(temp) / "object"
-            self.call("get-object", key, str(target))
+            self.download(key, target)
             verify_file(target, entry)
 
     def put(self, key: str, source: Path, *, etag: str | None = None) -> None:
