@@ -15,6 +15,11 @@ on:
     secrets:
       GITEE_RELEASE_TOKEN:
         required: true
+      # The sync job sources these from its environment, so callers do not pass them.
+      R2_READ_ACCESS_KEY_ID:
+        required: false
+      R2_READ_SECRET_ACCESS_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -24,6 +29,7 @@ jobs:
     name: Verify and sync published patch
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    environment: assets-gitee-sync
     timeout-minutes: 15
     concurrency:
       group: mash-assets-gitee-v${{ inputs.target_version }}
@@ -40,4 +46,15 @@ jobs:
         env:
           TARGET_VERSION: ${{ inputs.target_version }}
           GITEE_RELEASE_TOKEN: ${{ secrets.GITEE_RELEASE_TOKEN }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_PREFIX: ${{ vars.R2_PREFIX || 'mash' }}
+          ASSETS_PREFIX: ${{ vars.ASSETS_PREFIX || 'assets' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
+          AWS_PROFILE: ''
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
         run: python scripts/sync_gitee_patch.py --target-version "$TARGET_VERSION"

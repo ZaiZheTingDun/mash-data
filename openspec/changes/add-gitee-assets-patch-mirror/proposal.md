@@ -23,5 +23,5 @@ Mash 的素材增量补丁目前从 R2 公开分发。`mash-data` 需要将已�
 ## Impact
 
 - 涉及 `mash-data` 的素材发布 workflow、手动补跑入口、同步脚本、管线测试和发布维护文档。
-- 同步任务读取 R2 公开发布数据，并通过 GitHub Actions Secret 获取 Gitee Release API 凭证。
+- 同步任务通过 R2 S3 API 只读访问正式发布数据，并通过 GitHub Actions 获取独立的 R2 和 Gitee 凭证。
 - Gitee 同步内容仅为公开素材增量 ZIP。客户端的下载、回退与安装由 `mash-app` 负责。

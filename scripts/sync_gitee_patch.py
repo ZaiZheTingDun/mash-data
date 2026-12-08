@@ -9,6 +9,7 @@ from pathlib import Path
 
 from assets_release.gitee_mirror import GiteeMirror
 from assets_release.patch_mirror import sync_patch
+from assets_release.r2 import R2Store
 
 
 def summarize(message: str) -> None:
@@ -26,8 +27,11 @@ def main() -> int:
     version = int(args.target_version)
 
     try:
+        missing = [name for name in ("R2_ENDPOINT", "R2_BUCKET") if not os.environ.get(name)]
+        if missing:
+            raise ValueError(f"Set {', '.join(missing)} for the R2 release source")
         mirror = GiteeMirror(os.environ.pop("GITEE_RELEASE_TOKEN", ""))
-        result = sync_patch(version, mirror)
+        result = sync_patch(version, mirror, R2Store())
     except (OSError, ValueError, RuntimeError) as error:
         print(f"Gitee sync for v{version} failed: {error}", file=sys.stderr)
         summarize(f"Gitee sync for R2 target v{version}: failed. See the job log and retry via "
