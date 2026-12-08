@@ -33,6 +33,7 @@ jobs:
     outputs:
       version: ${{ steps.summary.outputs.version }}
       data_commit: ${{ steps.summary.outputs.data_commit }}
+      patch_version: ${{ steps.summary.outputs.patch_version }}
     env:
       PRIVATE_DATA_BRANCH: ${{ vars.PRIVATE_DATA_BRANCH || 'main' }}
       AWS_PROFILE: ''
@@ -109,6 +110,7 @@ jobs:
           python scripts/pipeline_release.py "${args[@]}"
 
       - name: Publish verified release
+        id: publish
         if: inputs.publish
         env:
           MASH_DATA_ROOT: ${{ github.workspace }}/private-data
@@ -119,7 +121,7 @@ jobs:
       - name: Summarize release
         id: summary
         env:
-          PUBLISHED: ${{ inputs.publish }}
+          PUBLISHED: ${{ steps.publish.outcome == 'success' }}
         run: |
           python - <<'PY'
           import json, os
@@ -127,6 +129,8 @@ jobs:
           context = json.loads(Path('private-data/dist/release-context.json').read_text())
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f"version={context['version']}\ndata_commit={context['dataCommit']}\n")
+              if os.environ['PUBLISHED'] == 'true' and context['patch']:
+                  output.write(f"patch_version={context['patch']['to']}\n")
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
               output.write(f"Release: v{context['previousVersion']} → v{context['version']} ({context['mode']})\n\n")
               if context['patch']:
@@ -134,6 +138,16 @@ jobs:
               output.write(f"Published: {os.environ['PUBLISHED']}\n\nPrivate commit: `{context['dataCommit']}`\n\n")
               output.write(f"Code commit: `{context['codeCommit']}`\n\nDeleted asset files: {context['deleted']}\n")
           PY
+
+  gitee:
+    name: Sync assets patch to Gitee
+    needs: release
+    if: needs.release.result == 'success' && needs.release.outputs.patch_version != ''
+    uses: ./.github/workflows/assets-gitee-sync.yml
+    with:
+      target_version: ${{ needs.release.outputs.patch_version }}
+    secrets:
+      GITEE_RELEASE_TOKEN: ${{ secrets.GITEE_RELEASE_TOKEN }}
 
   writeback:
     name: Write published manifest and version to private
