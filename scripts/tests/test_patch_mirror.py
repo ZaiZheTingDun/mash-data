@@ -76,7 +76,7 @@ class FakeMirror:
             raise AssertionError("Existing mirror must not be overwritten")
         self.uploads += 1
         self.payload = source.read_bytes()
-        return True
+        return patch_mirror.UploadOutcome.UPLOADED
 
 
 class SyncPatchTests(unittest.TestCase):
@@ -113,14 +113,14 @@ class SyncPatchTests(unittest.TestCase):
 
     def test_upload_uses_source_bytes_and_checks_public_url(self):
         result = patch_mirror.sync_patch(23, self.mirror, ROOT)
-        self.assertTrue(result.uploaded)
+        self.assertIs(result.outcome, patch_mirror.UploadOutcome.UPLOADED)
         self.assertEqual(self.mirror.payload, ZIP)
         self.assertEqual(self.downloads, [ROOT + self.route.file, result.url])
 
     def test_reuses_an_identical_public_file(self):
         self.mirror.payload = ZIP
         result = patch_mirror.sync_patch(23, self.mirror, ROOT)
-        self.assertFalse(result.uploaded)
+        self.assertIs(result.outcome, patch_mirror.UploadOutcome.REUSED)
         self.assertEqual(self.mirror.uploads, 0)
         self.assertEqual(self.downloads[-1], result.url)
 
@@ -147,7 +147,7 @@ class SyncPatchTests(unittest.TestCase):
     def test_wrong_bytes_after_upload_do_not_report_success(self):
         def altered_upload(patch, source):
             self.mirror.payload = source.read_bytes() + b"!"
-            return True
+            return patch_mirror.UploadOutcome.UPLOADED
 
         self.mirror.upload_if_missing = altered_upload
         with self.assertRaisesRegex(patch_mirror.PublicDownloadError, "Mirror readback failed"):

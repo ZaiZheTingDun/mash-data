@@ -35,8 +35,7 @@ def main() -> int:
         return 1
 
     patch = result.patch
-    outcome = "uploaded" if result.uploaded else "reused"
-    message = f"Gitee sync v{patch.from_version} → v{patch.to_version}: {outcome} and verified {result.url}"
+    message = f"Gitee sync v{patch.from_version} → v{patch.to_version}: {result.outcome.value} and verified {result.url}"
     print(message)
     summarize(message)
     return 0

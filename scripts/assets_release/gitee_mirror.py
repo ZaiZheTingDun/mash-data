@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlencode
 
-from .patch_mirror import PublishedPatch
+from .patch_mirror import PublishedPatch, UploadOutcome
 
 REPOSITORY = "xiaotongx/mash-app"
 API_ROOT = f"https://gitee.com/api/v5/repos/{REPOSITORY}"
@@ -106,19 +106,18 @@ class GiteeMirror:
         release_id = self._find_release(self._tag(patch))
         return release_id is not None and self._has_attachment(release_id, patch.filename)
 
-    def upload_if_missing(self, patch: PublishedPatch, source: Path) -> bool:
+    def upload_if_missing(self, patch: PublishedPatch, source: Path) -> UploadOutcome:
         tag = self._tag(patch)
         release_id = self._find_release(tag)
         if release_id is None:
             release_id = self._create_release(tag)
         if self._has_attachment(release_id, patch.filename):
-            return False
+            return UploadOutcome.REUSED
         try:
             self._request("POST", f"/releases/{release_id}/attach_files",
                           "--form", f"file=@{source};type=application/zip")
         except GiteeAPIError as error:
             if not error.may_have_written or not self._has_attachment(release_id, patch.filename):
                 raise
-            # The public readback decides whether the file observed after this attempt matches.
-            return False
-        return True
+            return UploadOutcome.UNCONFIRMED
+        return UploadOutcome.UPLOADED

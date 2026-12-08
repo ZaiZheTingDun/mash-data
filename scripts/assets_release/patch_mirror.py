@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import time
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 from typing import Protocol
 
@@ -26,6 +27,12 @@ class PatchNotPublished(ValueError):
 
 class MirrorConflict(RuntimeError):
     pass
+
+
+class UploadOutcome(Enum):
+    REUSED = "reused"
+    UPLOADED = "uploaded"
+    UNCONFIRMED = "reconciled"
 
 
 @dataclass(frozen=True)
@@ -50,14 +57,14 @@ class PatchMirror(Protocol):
 
     def exists(self, patch: PublishedPatch) -> bool: ...
 
-    def upload_if_missing(self, patch: PublishedPatch, source: Path) -> bool: ...
+    def upload_if_missing(self, patch: PublishedPatch, source: Path) -> UploadOutcome: ...
 
 
 @dataclass(frozen=True)
 class SyncResult:
     patch: PublishedPatch
     url: str
-    uploaded: bool
+    outcome: UploadOutcome
 
 
 def download_public(url: str, target: Path) -> None:
@@ -141,8 +148,8 @@ def wait_for_published_patch(target_version: int, root: str) -> PublishedPatch:
     return read_published_patch(target_version, root)
 
 
-def verify_public_mirror(url: str, target: Path, patch: PublishedPatch, *, uploaded: bool) -> None:
-    delays = (0, 2, 5, 12) if uploaded else (0, 2, 5)
+def verify_public_mirror(url: str, target: Path, patch: PublishedPatch, outcome: UploadOutcome) -> None:
+    delays = (0, 2, 5) if outcome is UploadOutcome.REUSED else (0, 2, 5, 12)
     for delay in delays:
         if delay:
             time.sleep(delay)
@@ -157,7 +164,7 @@ def verify_public_mirror(url: str, target: Path, patch: PublishedPatch, *, uploa
     try:
         verify_file(target, patch.integrity)
     except ValueError as error:
-        if uploaded:
+        if outcome is UploadOutcome.UPLOADED:
             raise PublicDownloadError(f"Mirror readback failed: size/SHA-256 mismatch at {url}") from error
         raise MirrorConflict(f"Existing mirror file conflicts with the published ZIP at {url}") from error
 
@@ -169,6 +176,6 @@ def sync_patch(target_version: int, mirror: PatchMirror, root: str = PUBLIC_ASSE
         download_public(root + patch.file, source)
         verify_file(source, patch.integrity)
         url = mirror.public_url(patch)
-        uploaded = not mirror.exists(patch) and mirror.upload_if_missing(patch, source)
-        verify_public_mirror(url, Path(temp) / "readback.zip", patch, uploaded=uploaded)
-    return SyncResult(patch, url, uploaded)
+        outcome = UploadOutcome.REUSED if mirror.exists(patch) else mirror.upload_if_missing(patch, source)
+        verify_public_mirror(url, Path(temp) / "readback.zip", patch, outcome)
+    return SyncResult(patch, url, outcome)
