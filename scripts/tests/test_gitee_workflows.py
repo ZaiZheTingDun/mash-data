@@ -42,17 +42,30 @@ class GiteeWorkflowTests(unittest.TestCase):
         self.assertNotIn("patch_version", self.release_outputs(published=False, mode="patch", patch=patch))
         self.assertNotIn("patch_version", self.release_outputs(published=True, mode="base", patch=None))
 
-    def test_gitee_needs_release_success_without_becoming_a_writeback_dependency(self):
-        jobs = RELEASE["jobs"]
-        self.assertEqual(jobs["release"]["outputs"]["patch_version"], "${{ steps.summary.outputs.patch_version }}")
-        self.assertEqual(jobs["gitee"]["needs"], "release")
-        self.assertEqual(jobs["gitee"]["if"], "needs.release.result == 'success' && needs.release.outputs.patch_version != ''")
-        self.assertEqual(jobs["gitee"]["with"], {"target_version": "${{ needs.release.outputs.patch_version }}"})
-        self.assertEqual(jobs["gitee"]["uses"], "./.github/workflows/assets-gitee-sync.yml")
-        self.assertEqual(jobs["writeback"]["needs"], "release")
-        self.assertEqual(jobs["writeback"]["if"], "inputs.publish")
-        for job in (jobs["release"], jobs["writeback"]):
-            self.assertNotIn("GITEE_RELEASE_TOKEN", str(job))
+    def test_gitee_needs_a_successfully_published_patch_when_enabled(self):
+        gitee = RELEASE["jobs"].get("gitee")
+        if gitee is None:
+            self.skipTest("Gitee automatic sync is disabled")
+        self.assertEqual(RELEASE["jobs"]["release"]["outputs"]["patch_version"],
+                         "${{ steps.summary.outputs.patch_version }}")
+        self.assertEqual(gitee["needs"], "release")
+        self.assertEqual(gitee["if"], "needs.release.result == 'success' && needs.release.outputs.patch_version != ''")
+        self.assertEqual(gitee["with"], {"target_version": "${{ needs.release.outputs.patch_version }}"})
+        self.assertEqual(gitee["uses"], "./.github/workflows/assets-gitee-sync.yml")
+
+    def test_release_and_writeback_do_not_depend_on_gitee(self):
+        configured = RELEASE["jobs"]
+        without_gitee = {name: job for name, job in configured.items() if name != "gitee"}
+        for scenario, jobs in (("configured", configured), ("disabled", without_gitee)):
+            with self.subTest(scenario=scenario):
+                self.assertNotIn("needs", jobs["release"])
+                publish = next(step for step in jobs["release"]["steps"] if step.get("id") == "publish")
+                self.assertEqual(publish["if"], "inputs.publish")
+                self.assertEqual(publish["run"], "python scripts/pipeline_release.py publish")
+                self.assertEqual(jobs["writeback"]["needs"], "release")
+                self.assertEqual(jobs["writeback"]["if"], "inputs.publish")
+                for job in (jobs["release"], jobs["writeback"]):
+                    self.assertNotIn("GITEE_RELEASE_TOKEN", str(job))
 
     def test_manual_and_automatic_sync_use_the_same_isolated_job(self):
         for trigger in ("workflow_dispatch", "workflow_call"):
