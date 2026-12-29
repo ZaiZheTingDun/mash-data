@@ -107,6 +107,58 @@ test("independent cursors migrate then skip downloads, rebuild compact files, an
   assert.deepEqual(await readJson(paths.dataVersionFile), versions("bbb"));
 });
 
+test("CE 2401 backfills the male portrait from cached JP data without replacing the default", async (t) => {
+  const { paths, deps, options, raw, fetched } = await pipeline(t);
+  const female = "https://example.com/EquipFaces/f_93104400.png";
+  const male = "https://example.com/EquipFaces/f_93104500.png";
+  Object.assign(raw, equip(2401, {
+    id: 9310440,
+    script: { maleImage: { equipFace: { equip: { 9310450: male } } } },
+  }));
+  const dir = join(paths.cesDir, "2401");
+  const primary = join(dir, "card_ce.png");
+  const alternate = join(dir, "card_ce_male.png");
+  const downloads: string[] = [];
+  deps.downloadImage = async (url, destination) => {
+    downloads.push(url);
+    await writeFile(destination, url);
+  };
+  await downloadAllCraftEssences(options);
+  assert.deepEqual(downloads, [female, male]);
+  assert.equal(await readFile(primary, "utf8"), female);
+  assert.equal(await readFile(alternate, "utf8"), male);
+
+  await rm(alternate);
+  await writeFile(primary, "existing female image");
+  downloads.length = fetched.length = 0;
+  await downloadAllCraftEssences(options);
+  await downloadAllCraftEssences(options);
+  assert.deepEqual(fetched, []);
+  assert.deepEqual(downloads, [male]);
+  assert.equal(await readFile(primary, "utf8"), "existing female image");
+  assert.equal(await readFile(alternate, "utf8"), male);
+});
+
+test("incomplete male portrait is retried using EquipFaces without redownloading the default", async (t) => {
+  const { paths, deps, options, raw } = await pipeline(t);
+  raw.script = { maleImage: { faces: { equip: { 123: "https://example.com/Faces/alternate.png" } } } };
+  const alternate = join(paths.cesDir, "330", "card_ce_male.png");
+  const image = deps.downloadImage;
+  deps.downloadImage = async (url, destination) => {
+    await image(url, destination);
+    if (destination === alternate) throw new Error("interrupted");
+  };
+  await assert.rejects(downloadAllCraftEssences(options), /interrupted/);
+  assert.equal(await fileExists(alternate), false);
+  deps.downloadImage = async (url, destination) => {
+    assert.equal(url, "https://example.com/EquipFaces/alternate.png");
+    assert.equal(destination, alternate);
+    await image(url, destination);
+  };
+  await downloadAllCraftEssences(options);
+  assert.equal(await fileExists(alternate), true);
+});
+
 test("download or image failure leaves the region cursor unchanged and can be retried", async (t) => {
   const { paths, deps, options, fetched } = await pipeline(t);
   await downloadAllCraftEssences(options);

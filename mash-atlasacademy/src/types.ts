@@ -102,6 +102,7 @@ export interface NiceEquip {
   rarity: number;
   cost?: number;
   extraAssets: Record<string, Record<string, Record<string, string>>>;
+  script?: { maleImage?: NiceEquip["extraAssets"]; [key: string]: unknown };
   skills: Array<Record<string, unknown>>;
   bondEquipOwner?: number | null;
   valentineEquipOwner?: number | null;
