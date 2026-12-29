@@ -52,7 +52,8 @@ assets/
 │       ├── craft-essence-cn-raw.json    # CN 完整响应，不发布
 │       ├── craft-essence.json
 │       ├── craft-essence-cn.json
-│       └── card_ce.png
+│       ├── card_ce.png                # 默认卡面
+│       └── card_ce_male.png           # 有独立男性御主卡面时下载
 ├── skills/
 │   └── <skillId>/
 │       ├── skill.json
@@ -69,6 +70,8 @@ assets/
 下载从者详情时使用 `lore=true`，以保留 `profile.costume` 等形态生成所需字段。完整响应保存在 raw 文件中，精简缓存用于后续生成和资源发布；raw 文件不进入资源包。
 
 JP 从者图片取自 `extraAssets.commands`、`faces` 和 `narrowFigure` 下的 `ascension` / `costume`。文件名后缀使用源字段的键：再临编号或灵衣 `battleCharaId`。礼装头像地址中的 `/Faces/` 会替换为 `/EquipFaces/`。其他地区保存本地化 raw 和精简 JSON，复用 JP 图片。礼装数据格式、牵绊效果与归属字段见 [概念礼装数据](../docs/craft-essences.md)。
+
+当 JP 礼装提供 `script.maleImage.equipFace.equip` 时，按该字段中的独立图片 ID 下载男性御主卡面，缺少该字段时回退到 `script.maleImage.faces.equip`。例如 #2401 的默认图片 ID 为 9310440，男性御主图片 ID 为 9310450。两张图保存在同一个礼装目录。即使版本游标没有变化，更新礼装时也会用已有的 raw 缓存补齐缺图。
 
 ## 命令参考
 

@@ -261,17 +261,17 @@ export async function downloadCraftEssenceAssets(
   craftEssenceId: number,
 ): Promise<"downloaded" | "skipped"> {
   const raw = await fetchCraftEssence("JP", craftEssenceId);
-  const { refreshed } = await loadOrFetchCraftEssence("JP", raw.collectionNo, { fetcher: async () => raw, expectedId: raw.id });
-  const images = await downloadCraftEssenceImages(raw.collectionNo);
-  return refreshed || images > 0 ? "downloaded" : "skipped";
+  const result = await loadOrFetchCraftEssence("JP", raw.collectionNo, { fetcher: async () => raw, expectedId: raw.id });
+  const images = await downloadCraftEssenceImages(result);
+  return result.refreshed || images > 0 ? "downloaded" : "skipped";
 }
 
 export async function writeCraftEssenceAssets(
   data: BasicEquip,
 ): Promise<"downloaded" | "skipped"> {
-  const { refreshed } = await loadOrFetchCraftEssence("JP", data.collectionNo, { expectedId: data.id });
-  const images = await downloadCraftEssenceImages(data.collectionNo);
-  return refreshed || images > 0 ? "downloaded" : "skipped";
+  const result = await loadOrFetchCraftEssence("JP", data.collectionNo, { expectedId: data.id });
+  const images = await downloadCraftEssenceImages(result);
+  return result.refreshed || images > 0 ? "downloaded" : "skipped";
 }
 
 export async function writeCraftEssenceJson(

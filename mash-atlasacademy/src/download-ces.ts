@@ -149,7 +149,7 @@ export async function downloadAllCraftEssences(options: DownloadCraftEssencesOpt
           });
           if (result.refreshed) refreshed += 1;
           if (region === "JP") {
-            const downloaded = await downloadCraftEssenceImages(ce.collectionNo, {
+            const downloaded = await downloadCraftEssenceImages(result, {
               cesDir, downloader: dependencies.downloadImage,
             });
             images += downloaded;

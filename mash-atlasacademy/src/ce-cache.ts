@@ -1,4 +1,5 @@
 import { regionSuffix } from "../../shared/regions.ts";
+import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fetchCraftEssence } from "./api.js";
 import { compactCraftEssence, validateRawCraftEssence, type CompactCraftEssence } from "./compact-ce.js";
@@ -50,14 +51,32 @@ export async function loadOrFetchCraftEssence(
 }
 
 export async function downloadCraftEssenceImages(
-  collectionNo: number,
+  { data, raw }: { data: CompactCraftEssence; raw: NiceEquip },
   options: { cesDir?: string; downloader?: (url: string, destination: string) => Promise<void> } = {},
 ): Promise<number> {
-  const paths = craftEssencePaths("JP", collectionNo, options.cesDir);
-  const data = await readJson<CompactCraftEssence>(paths.compact);
-  if (!data.face) return 0;
-  const destination = join(options.cesDir ?? CES_DIR, String(collectionNo), "card_ce.png");
-  if (await fileExists(destination)) return 0;
-  await (options.downloader ?? downloadFile)(data.face, destination);
-  return 1;
+  const dir = join(options.cesDir ?? CES_DIR, String(data.collectionNo));
+  const male = raw.script?.maleImage;
+  // The alternate artwork uses a separate equip ID (9310450 for CE 2401).
+  const maleFace = Object.values(male?.equipFace?.equip ?? male?.faces?.equip ?? {})
+    .find(url => typeof url === "string" && url.length > 0)?.replace("/Faces/", "/EquipFaces/");
+  const images = [
+    ["card_ce.png", data.face],
+    ["card_ce_male.png", maleFace === data.face ? undefined : maleFace],
+  ] as const;
+
+  let downloaded = 0;
+  for (const [filename, url] of images) {
+    if (!url) continue;
+    const destination = join(dir, filename);
+    if (await fileExists(destination)) continue;
+    try {
+      await (options.downloader ?? downloadFile)(url, destination);
+    } catch (error) {
+      // A partial download would otherwise suppress the next attempt.
+      await unlink(destination).catch(() => undefined);
+      throw error;
+    }
+    downloaded++;
+  }
+  return downloaded;
 }
