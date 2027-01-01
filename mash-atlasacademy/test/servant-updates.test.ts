@@ -233,7 +233,7 @@ test("classifies valid, missing, and damaged servant caches", async () => {
   const root = await mkdtemp(join(tmpdir(), "mash-servant-cache-"));
   await mkdir(join(root, "1"), { recursive: true });
   await mkdir(join(root, "3"), { recursive: true });
-  await writeFile(join(root, "1", "servant.json"), JSON.stringify(servant(1)));
+  await writeFile(join(root, "1", "servant.json"), JSON.stringify(compactServant(servant(1))));
   await writeFile(join(root, "1", "servant-raw.json"), JSON.stringify(servant(1)));
   await writeFile(join(root, "3", "servant.json"), "{broken");
   await writeFile(join(root, "3", "servant-raw.json"), JSON.stringify(servant(3)));
