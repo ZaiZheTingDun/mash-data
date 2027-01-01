@@ -255,6 +255,13 @@ export function compactServant(value: NiceServant): NiceServant {
 }
 
 export function hasCurrentServantCatalogFields(cached: NiceServant, raw: NiceServant): boolean {
+  const cachedSkills = Array.isArray(cached.skills) ? cached.skills.filter(isRecord) : [];
+  const rawSkills = Array.isArray(raw.skills) ? raw.skills.filter(isRecord) : [];
+  if (cachedSkills.length !== rawSkills.length || rawSkills.some((skill, index) =>
+    cachedSkills[index]?.id !== skill.id ||
+    cachedSkills[index]?.targetingMode !== classifySkillTargeting(skill)
+  )) return false;
+
   const rawAscensionAdd = compactAscensionAdd(raw.ascensionAdd);
   const cachedAscensionAdd = isRecord(cached.ascensionAdd) ? cached.ascensionAdd : {};
   return JSON.stringify({

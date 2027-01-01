@@ -6,6 +6,7 @@ export type TargetingMode =
   | "Other";
 
 interface SkillTargetSource {
+  id?: unknown;
   functions?: unknown;
   script?: unknown;
 }
@@ -17,6 +18,10 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 export function classifySkillTargeting(skill: SkillTargetSource): TargetingMode {
+  // Touko's 人形師 EX selects an ally to read their NP, but both effects target self.
+  // Atlas currently exposes the NP condition only as the opaque "condType3".
+  if (skill.id === 2746650) return "singleAlly";
+
   const targetTypes = new Set(
     (Array.isArray(skill.functions) ? skill.functions : [])
       .map((value: unknown) => record(value)?.funcTargetType)
